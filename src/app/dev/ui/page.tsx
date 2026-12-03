@@ -3,23 +3,32 @@ import { notFound } from "next/navigation";
 import { Badge, STATUS_BADGES, StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/ui/page-header";
 import { Field, fieldProps } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { StatGroup } from "@/components/ui/stat-group";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ThemeSelect } from "@/components/ui/theme-toggle";
 import { Timeline } from "@/components/ui/timeline";
+import { DevChoiceControls, DevOverlays } from "./dev-interactive";
 import { DevToasts } from "./dev-toasts";
 
 export const metadata: Metadata = { title: "UI primitives", robots: { index: false } };
 
+// CSS variable names from globals.css (Tailwind's @theme inline does not emit --color-* variables).
 const SWATCHES = [
-  "canvas",
+  "bg",
   "surface",
   "surface-muted",
+  "border",
+  "border-strong",
+  "text",
+  "text-muted",
+  "text-subtle",
   "primary",
   "primary-soft",
   "accent",
@@ -38,10 +47,11 @@ export default function UiPreviewPage() {
 
   return (
     <main className="mx-auto flex max-w-[1120px] flex-col gap-8 px-4 py-8 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-h1">UI primitives</h1>
-        <ThemeSelect />
-      </div>
+      <PageHeader
+        title="UI primitives"
+        description="Development only. Switch the theme to check every component in light and dark."
+        action={<ThemeSelect />}
+      />
 
       <Panel>
         <PanelHeader title="Colour tokens" />
@@ -50,7 +60,7 @@ export default function UiPreviewPage() {
             <div key={name} className="flex flex-col gap-1">
               <div
                 className="h-12 rounded-control border border-line"
-                style={{ background: `var(--color-${name})` }}
+                style={{ background: `var(--${name})` }}
               />
               <span className="text-caption text-fg-muted">{name}</span>
             </div>
@@ -82,6 +92,7 @@ export default function UiPreviewPage() {
           <Button variant="link">Link</Button>
           <Button disabled>Disabled</Button>
           <Button loading>Loading</Button>
+          <Spinner />
           <Button size="sm">Small</Button>
           <Button size="lg">Large</Button>
         </div>
@@ -106,6 +117,16 @@ export default function UiPreviewPage() {
             <Textarea id="demo-textarea" defaultValue="Suggested draft text." />
           </Field>
         </div>
+      </Panel>
+
+      <Panel>
+        <PanelHeader title="Choice controls, tags and file drop" />
+        <DevChoiceControls />
+      </Panel>
+
+      <Panel>
+        <PanelHeader title="Dialog, drawer and menu" />
+        <DevOverlays />
       </Panel>
 
       <Panel>
@@ -136,14 +157,28 @@ export default function UiPreviewPage() {
             />
           </TabsContent>
           <TabsContent value="b">
-            <Timeline
-              steps={[
-                { label: "Draft", state: "done", timestamp: "2 days ago" },
-                { label: "Approved", state: "done", timestamp: "Yesterday" },
-                { label: "Sent", state: "current", timestamp: "Today" },
-                { label: "Replied", state: "pending" },
-              ]}
-            />
+            <div className="grid gap-8 sm:grid-cols-2">
+              <Timeline
+                steps={[
+                  { label: "Preparing", state: "done", timestamp: "2 days ago" },
+                  { label: "Ready for review", state: "done", timestamp: "Yesterday" },
+                  { label: "Approved", state: "current", timestamp: "Today" },
+                  { label: "Applied", state: "pending" },
+                ]}
+              />
+              <Timeline
+                steps={[
+                  { label: "Draft", state: "done", timestamp: "Yesterday" },
+                  { label: "Approved", state: "done", timestamp: "Today, 09:10" },
+                  {
+                    label: "Sent",
+                    state: "failed",
+                    timestamp: "Today, 09:15",
+                    detail: "Your Gmail connection expired. Reconnect Gmail to send this email.",
+                  },
+                ]}
+              />
+            </div>
           </TabsContent>
         </Tabs>
       </Panel>

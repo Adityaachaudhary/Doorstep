@@ -17,7 +17,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 |---|---|---|
 | T00 | Done | Dev server, build, lint, typecheck and unit tests pass |
 | T01 | Done | Contrast check done 2026-12-03; six token values adjusted (see `Memory.md` section 8) |
-| T02 | Built | All primitives exist with a `/dev/ui` preview. Needs a visual and keyboard check in both themes |
+| T02 | Done | 2026-12-03: added Radio, Drawer, File drop; fixed class merging, badge tone, disabled states; browser-checked in both themes and with the keyboard |
 | T03 | Done | Migrations 0001 to 0009, RLS, column privileges, functions, seed, tested by `scripts/test-migrations.py`. Types are hand-written in `src/types/domain.ts`; run `pnpm db:types` once a project is linked |
 | T04 | Built | Sign up, login, Google, forgot password, callback, proxy protection, in-memory rate limit. Verify against a real Supabase project |
 | T05 | Built | App shell with sidebar, drawer, theme toggle, user menu. Notifications bell is a placeholder (T24) |
@@ -55,7 +55,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Acceptance: switching theme changes all tokens; no hard-coded hex values outside `globals.css`; failing contrast pairs are adjusted and noted.
 - Out of scope: components.
 
-### [ ] T02. UI primitives (M)
+### [x] T02. UI primitives (M)
 - Depends on: T01
 - Follow: `design.md` (sections 6, 7, 8, 11)
 - Deliverables: Button, Input, Textarea, Select, Checkbox, Radio, Switch, Badge (all statuses), Table, Panel, Tabs, Dialog, Drawer, Toast, Skeleton, Empty state, Tag input (multi-value), File drop, Stat group, Timeline step list, Page header; a development-only `/dev/ui` page showing all in light and dark.

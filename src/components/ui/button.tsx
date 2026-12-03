@@ -13,7 +13,7 @@ export const buttonVariants = cva(
         secondary: "border border-line-strong bg-surface text-fg hover:bg-surface-muted",
         ghost: "text-fg hover:bg-surface-muted disabled:bg-transparent",
         destructive: "bg-danger text-on-primary hover:opacity-90",
-        link: "h-auto px-0 text-primary underline-offset-4 hover:underline disabled:bg-transparent",
+        link: "text-primary underline-offset-4 hover:underline focus-visible:underline disabled:bg-transparent",
       },
       size: {
         sm: "h-8 px-3 text-body-sm",
@@ -21,6 +21,8 @@ export const buttonVariants = cva(
         lg: "h-12 px-5 text-body",
       },
     },
+    // Compound classes are appended after size classes, so cn() keeps these over the size height and padding.
+    compoundVariants: [{ variant: "link", class: "h-auto px-0" }],
     defaultVariants: { variant: "primary", size: "md" },
   },
 );

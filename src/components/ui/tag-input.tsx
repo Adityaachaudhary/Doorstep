@@ -47,7 +47,7 @@ export function TagInput({
       <div
         className={cn(
           controlClasses,
-          "flex min-h-10 flex-wrap items-center gap-1.5 py-1.5 focus-within:border-primary",
+          "flex min-h-10 flex-wrap items-center gap-1.5 py-1.5 focus-within:border-primary has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-primary",
         )}
         aria-invalid={aria["aria-invalid"]}
       >
@@ -82,6 +82,7 @@ export function TagInput({
           }}
           onBlur={() => draft && add(draft)}
           aria-describedby={aria["aria-describedby"]}
+          aria-invalid={aria["aria-invalid"]}
           className="min-w-32 flex-1 bg-transparent text-body outline-none placeholder:text-fg-subtle focus-visible:outline-none"
         />
       </div>

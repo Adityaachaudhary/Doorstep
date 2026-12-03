@@ -17,7 +17,7 @@ Format rules: newest entries at the top of each log. Keep entries short and fact
 - Docs location: `/docs` (PRD, appflow, Architecture, DATABASE, rules, design, Task, ImplementationPlan, Memory). Pointer files: `CLAUDE.md`, `.github/copilot-instructions.md`.
 - AI tools used: Claude and GitHub Copilot.
 - Founder background: about 2 years building with Next.js and Supabase.
-- Current phase: V1 scaffold generated (2026-11-29). T01 done (2026-12-03). Next: T02 visual and keyboard check, then verify T04, T05, T07 against a real Supabase project, then T06 live, then T08.
+- Current phase: V1 scaffold generated (2026-11-29). T01 and T02 done (2026-12-03). Next: create the Supabase project (founder deciding), then verify T04, T05, T07 against it, then T06 live, then T08.
 - Docs version: v0.2, plus LinkedIn URL decision and scaffold notes (2026-11-29).
 
 ## 2. Decisions log
@@ -78,6 +78,7 @@ Decisions the founder confirmed on 2026-11-29: D-015 (revised), D-016, D-017, D-
 
 | Date | Task | Result | Notes |
 |---|---|---|---|
+| 2026-12-03 | T02 UI primitives | Done | Added Radio, Drawer, File drop; fixed cn() class merging, Apply directly badge tone, link button padding, disabled checkbox and switch, StatGroup markup, focus rings on tag input and tab panels; /dev/ui checked in Chromium in both themes (no console errors, 78 tab stops with visible focus, dialog focus trap and Escape, no overflow at 360 px, no gradients or panel shadows); 60 tests pass |
 | 2026-12-03 | T01 Design tokens, fonts and theme | Done | WCAG contrast check of every text and control pair in both themes; 6 hex values adjusted; lint, typecheck and 57 tests pass |
 | 2026-11-29 | V1 scaffold generated | Done | Next.js 16 project, migrations tested on embedded Postgres, 57 unit tests, typecheck, lint and build pass (build checked with the Google font mocked, see notes) |
 | 2026-11-28 | Docs v0.2 written | Done | PRD, appflow, Architecture, DATABASE, rules, design, Task, ImplementationPlan, Memory, pointer files |
@@ -86,7 +87,8 @@ Decisions the founder confirmed on 2026-11-29: D-015 (revised), D-016, D-017, D-
 
 | Date | Issue | Cause | Fix | Status |
 |---|---|---|---|---|
-| (none yet) | | | | |
+| 2026-12-03 | Text colour lost on primary and destructive buttons (and badges lost the caption size) | `tailwind-merge` read the custom type-scale classes (`text-body-sm`, `text-caption`, ...) as text colours and removed the real colour class | Registered the type scale as a font-size group in `cn()` (`src/lib/utils.ts`), unit test in `tests/unit/utils.test.ts` | Fixed |
+| 2026-12-03 | `/dev/ui` colour swatches were empty | Tailwind 4 `@theme inline` does not emit `--color-*` variables | Swatches read the `globals.css` variables directly | Fixed |
 
 ## 7. Changes to the plan or schema (newest first)
 
@@ -111,6 +113,7 @@ Decisions the founder confirmed on 2026-11-29: D-015 (revised), D-016, D-017, D-
 - Email-finder provider (T15): mock
 - Gmail verification status (T20): (not started)
 - LinkedIn profile provider (T10): interface and `disabled` implementation only; no approval recorded in Section 4
+- UI primitives (T02): Select and Radio are native elements styled to the tokens (keyboard and form behaviour for free, no new library). Drawer is built on the Radix dialog already in use. File drop wraps a real file input; its type and size check is early feedback only, the server must check content (T08). Toasts keep `--shadow-popover` because they float over content like popovers. `src/components/layout/mobile-nav.tsx` still has its own drawer markup; switching it to the Drawer primitive belongs to T05. Playwright Chromium is installed locally for browser checks.
 - Contrast check results (T01, 2026-12-03): before fixes, light accent on accent-soft 3.98, light success on success-soft 4.18, `--border-strong` input boundaries 1.67 to 2.11 (need 3:1), placeholders 3.73 (light) and 4.45 (dark). After fixes every body, muted, link, badge, button and focus pair is at least 4.5:1 (text) or 3:1 (boundaries) in both themes. Only disabled text on `--surface-muted` stays under 4.5 (4.23 light, 4.03 dark), which WCAG exempts. Destructive button uses `--on-primary` text: 6.54 light, 7.21 dark. Exception to "no hex outside globals.css": `viewport.themeColor` in `src/app/layout.tsx` (browser chrome meta tag cannot read CSS variables).
 - Cost per active user estimate (T32): (not yet)
 

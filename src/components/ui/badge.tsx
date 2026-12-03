@@ -8,6 +8,7 @@ const badgeVariants = cva(
     variants: {
       tone: {
         neutral: "bg-surface-muted text-fg-muted",
+        strong: "bg-surface-muted text-fg",
         info: "bg-info-soft text-info",
         accent: "bg-accent-soft text-accent",
         success: "bg-success-soft text-success",
@@ -48,7 +49,7 @@ export const STATUS_BADGES: Record<string, { label: string; tone: Tone }> = {
   risky: { label: "Risky", tone: "accent" },
   invalid: { label: "Invalid", tone: "danger" },
   outreach: { label: "Outreach", tone: "primary" },
-  direct_apply: { label: "Apply directly", tone: "neutral" },
+  direct_apply: { label: "Apply directly", tone: "strong" },
   pending: { label: "Checking for a contact", tone: "neutral" },
 };
 
