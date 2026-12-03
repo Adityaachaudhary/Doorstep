@@ -1,0 +1,303 @@
+# Doorstep: Task List
+
+- Status: v0.2 (2026-11-28). Replaces v0.1.
+- How to use: give an AI tool ONE task at a time (see the prompt in `ImplementationPlan.md`, Section 9). Do not start a task until its dependencies are ticked.
+- Each task lists: goal, depends on, docs to follow, deliverables, acceptance criteria, and out of scope.
+- Tick `[x]` when done and add a line to `Memory.md`.
+- There is one role (user). No task builds an admin or operator feature.
+- Sizes (rough): S = up to half a day, M = 1 to 2 days, L = 3 to 5 days.
+
+---
+
+## Scaffold status (2026-11-29)
+
+The V1 scaffold was generated from these docs. States: **Done** (acceptance met and checked), **Built** (code exists and compiles, needs a real Supabase project or visual check before ticking), **Stub** (typed placeholder that names its task), **Not started**.
+
+| Task | State | Notes |
+|---|---|---|
+| T00 | Done | Dev server, build, lint, typecheck and unit tests pass |
+| T01 | Done | Contrast check done 2026-12-03; six token values adjusted (see `Memory.md` section 8) |
+| T02 | Built | All primitives exist with a `/dev/ui` preview. Needs a visual and keyboard check in both themes |
+| T03 | Done | Migrations 0001 to 0009, RLS, column privileges, functions, seed, tested by `scripts/test-migrations.py`. Types are hand-written in `src/types/domain.ts`; run `pnpm db:types` once a project is linked |
+| T04 | Built | Sign up, login, Google, forgot password, callback, proxy protection, in-memory rate limit. Verify against a real Supabase project |
+| T05 | Built | App shell with sidebar, drawer, theme toggle, user menu. Notifications bell is a placeholder (T24) |
+| T06 | Built | `LLMProvider`, Groq adapter, mock, JSON validation with one repair retry, tested. Not run against Groq |
+| T07 | Built | Preferences form and action. Verify against a real project |
+| T08 to T11 | Stub | Planned screens, `lib/documents` stubs, LinkedIn provider interface (disabled) and URL validation exist |
+| T12 | Stub | `JobSource` types, normalization helpers, registry and a mock source exist. Real adapters need the founder's choice and terms review |
+| T13 to T15 | Stub | Edge Function stubs; the matching logic (`search-profile`, `score`, `categorize`) is built and tested; database functions are done |
+| T16 | Built | Feed with tabs, filters (server-rendered GET form), URL state, pagination (offset for now; upgrade to keyset in this task), save and hide |
+| T17 | Built | Job detail; its buttons call stub actions |
+| T18 to T19 | Stub | Planned screens and action signatures in `src/server/actions/later.ts`; database transitions are done |
+| T20 | Stub | Gmail crypto, MIME, OAuth and send helpers exist and are unit tested (crypto, MIME). Callback route returns 501 |
+| T21 to T22 | Stub | Edge Function stub; `approve_outreach` and `claim_due_outreach` are done in the database |
+| T23 | Built | Opt-out page and action written; verify against a real database |
+| T24 | Built | Dashboard counts and recent lists work from real tables. Notifications and activity feed to do |
+| T25 | Stub | Plans config and `checkLimit` are built and tested. Stripe is not wired |
+| T26 to T28 | Partly | Settings shows account and theme; legal templates, landing and pricing pages are built |
+| T29 to T33 | Not started | Gated scraping, hardening, observability, deployment. CI workflow exists |
+
+---
+
+## Phase 0: Setup
+
+### [x] T00. Project scaffold (S)
+- Depends on: none
+- Follow: `Architecture.md` (sections 2, 6, 11), `rules.md`
+- Deliverables: Next.js App Router project with TypeScript strict, pnpm, Tailwind, ESLint, Prettier, Vitest, Playwright config; folder structure from `Architecture.md`; `.env.example` with all variables; env validation module (Zod) in `src/config`; `README.md` with run instructions; `docs/` folder with all docs; `CLAUDE.md` and `.github/copilot-instructions.md`.
+- Acceptance: `pnpm dev`, `pnpm build`, `pnpm lint`, `pnpm test` all pass; a missing required env var fails with a clear message.
+- Out of scope: any feature.
+
+### [x] T01. Design tokens, fonts and theme (S)
+- Depends on: T00
+- Follow: `design.md` (sections 2, 3, 4, 12)
+- Deliverables: CSS variables for light and dark in `globals.css`; Tailwind mapping to the tokens; Schibsted Grotesk loaded with `next/font/google`; `next-themes` with cookie persistence and no theme flash; theme toggle component; contrast check of every text and control pair recorded in `Memory.md`.
+- Acceptance: switching theme changes all tokens; no hard-coded hex values outside `globals.css`; failing contrast pairs are adjusted and noted.
+- Out of scope: components.
+
+### [ ] T02. UI primitives (M)
+- Depends on: T01
+- Follow: `design.md` (sections 6, 7, 8, 11)
+- Deliverables: Button, Input, Textarea, Select, Checkbox, Radio, Switch, Badge (all statuses), Table, Panel, Tabs, Dialog, Drawer, Toast, Skeleton, Empty state, Tag input (multi-value), File drop, Stat group, Timeline step list, Page header; a development-only `/dev/ui` page showing all in light and dark.
+- Acceptance: keyboard operable, visible focus, labels and error text patterns, correct radius per hierarchy, no gradients or panel shadows.
+- Out of scope: feature-specific components.
+
+## Phase 1: Foundation
+
+### [x] T03. Supabase setup and baseline migration (M)
+- Depends on: T00
+- Follow: `DATABASE.md` (sections 1, 2, 3.1, 3.7, 5, 6, 7), `Architecture.md` (section 10)
+- Deliverables: local Supabase config; migration creating enums, `profiles`, `candidate_profiles`, `notifications`, `audit_log`, `usage_counters`; `handle_new_user()` and `set_updated_at()` triggers; private `documents` bucket and storage policies; RLS policies for these tables; the three Supabase client helpers (browser, server, admin); generated `database.ts` types; seed script.
+- Acceptance: creating an auth user creates `profiles` and `candidate_profiles`; a second user cannot read the first user's rows (test); `plan` cannot be changed by the user.
+- Out of scope: other tables.
+
+### [ ] T04. Authentication (M)
+- Depends on: T02, T03
+- Follow: `PRD.md` 7.1, `appflow.md` sections 2 to 3
+- Deliverables: sign-up, login, logout, forgot and reset password, Google sign-in, email verification flow, auth callback, middleware protecting `(app)` routes with return-to-page after login, session refresh.
+- Acceptance: unauthenticated users are redirected; verified status is available to server code; errors are shown per `design.md` copy rules; rate limiting on auth forms.
+- Out of scope: LinkedIn sign-in (V1.1).
+
+### [ ] T05. App shell (S)
+- Depends on: T02, T04
+- Follow: `design.md` 5.1, `appflow.md` 2
+- Deliverables: signed-in layout with sidebar (Dashboard, Jobs, Applications, Outreach, Profile, Billing, Settings), top bar with theme toggle, user menu and notifications bell (list from `notifications`), responsive drawer below `lg`, placeholder pages with empty states, `loading.tsx` and `error.tsx`.
+- Acceptance: navigation works at 360 px and desktop; active item styling per design; works in both themes.
+- Out of scope: real page content.
+
+## Phase 2: Profile and documents
+
+### [ ] T06. AI provider wrapper (M)
+- Depends on: T03
+- Follow: `rules.md` section 8, `Architecture.md` section 7
+- Deliverables: `LLMProvider` interface; Groq implementation (model from `GROQ_MODEL`); `generateJson` with Zod validation, one repair retry, timeout and backoff; prompt folder structure; token and latency logging without content; a mock provider for tests.
+- Acceptance: unit tests for validation failure, retry, timeout; no Groq import outside `groq.ts`.
+- Out of scope: feature prompts.
+
+### [ ] T07. Onboarding step 1: preferences (S)
+- Depends on: T05
+- Follow: `PRD.md` 7.1, `appflow.md` 4
+- Deliverables: preferences form (roles, locations, work modes, job types, experience level, optional work authorization with an "optional" label and short explanation), saved to `candidate_profiles`, resumable onboarding with progress indicator and dashboard checklist data.
+- Acceptance: Zod validation on server; values persist; work authorization can be left blank or cleared.
+- Out of scope: resume and LinkedIn.
+
+### [ ] T08. Resume upload (M)
+- Depends on: T07
+- Follow: `DATABASE.md` 3.2 and 6, `rules.md` section 10
+- Deliverables: `resumes` migration with RLS; upload to `documents/{user_id}/resume/...` with size and type checks by content; primary resume logic; list and delete resume; signed URL download.
+- Acceptance: only PDF and DOCX up to 5 MB; other files rejected with the standard message; storage policies tested for cross-user access.
+- Out of scope: parsing.
+
+### [ ] T09. Document parsing and structured resume (L)
+- Depends on: T06, T08
+- Follow: `Architecture.md` 5.2, `DATABASE.md` 3.2, `rules.md` section 8
+- Deliverables: choose and record PDF and DOCX extraction libraries (check they run on the chosen host options; record in `Memory.md`); text extraction service; LLM structuring into the profile schema (Zod); structured resume editor UI (sections: contact, summary, experience, education, skills, projects, certifications); confirm action.
+- Acceptance: sample resumes (at least 5 varied PDFs and DOCX) parse into editable data; failures give a paste or retry path; no resume text in logs.
+- Out of scope: tailoring.
+
+### [ ] T10. LinkedIn import, merge and search profile (L)
+- Depends on: T09
+- Follow: `PRD.md` 7.2 and 12, `appflow.md` 3 and 4, `DATABASE.md` 3.1 and 3.2, `rules.md` section 17
+- Deliverables: `linkedin_imports` migration with RLS; `LinkedInProfileProvider` interface with a `disabled` default implementation and a provider slot for a licensed provider or worker adapter (gated by `LINKEDIN_PROFILE_FETCH` and an approval in `Memory.md`); URL input (primary) with clear "not available right now" handling that falls back to the other inputs; fallback inputs (LinkedIn profile PDF, data export files, pasted text) with in-app instructions; deterministic parsing for export CSV files, LLM structuring for PDF, fetched and pasted text; editor reusing the profile schema; merge service producing the merged candidate profile and `search_profile` (titles, keywords, skills, locations, seniority, queries); conflict resolution screen (onboarding step 4).
+- Acceptance: with the provider disabled the URL step explains this and the three fallbacks work end to end; with a provider enabled, only the URL the user entered is fetched; conflicts are listed and resolvable; `search_profile` regenerates when preferences, resume or LinkedIn data change; no code logs in to LinkedIn or uses fake accounts.
+- Out of scope: Sign in with LinkedIn (V1.1), job scraping.
+
+### [ ] T11. ATS resume check (M)
+- Depends on: T09
+- Follow: `PRD.md` 7.2, `DATABASE.md` 3.2
+- Deliverables: `ats_checks` migration; deterministic checks (sections present, length, formatting risks, contact info, keyword coverage vs optional job text); optional LLM suggestions; score 0 to 100 with fixes in plain language; report UI under Profile; usage counter.
+- Acceptance: unit tests for the scoring rules; plan limit enforced; report stored.
+- Out of scope: public ATS page (V1.1).
+
+## Phase 3: Jobs and categories
+
+### [ ] T12. Jobs schema, source framework and first sources (L)
+- Depends on: T03
+- Follow: `DATABASE.md` 3.3, `Architecture.md` 5.3 and 7
+- Deliverables: migrations for `companies`, `contacts`, `jobs`, `job_matches`, `job_search_runs`, `job_sync_runs` with RLS and indexes; `JobSource` interface and registry reading `JOB_SOURCES_ENABLED`; normalization helpers; dedupe hash; first two adapters (founder chooses after reading terms; one public ATS endpoint type and one aggregator API are suggested); adapter unit tests with recorded fixtures.
+- Acceptance: adapters return `NormalizedJob`; duplicates across sources merge; rate limiting and error handling per `rules.md`; nothing writes jobs except service code.
+- Out of scope: scheduling, scoring.
+
+### [ ] T13. Global job sync (M)
+- Depends on: T12
+- Follow: `Architecture.md` 5.3 and 9
+- Deliverables: `sync-jobs` Edge Function; Cron schedule; upsert and inactive handling; `job_sync_runs` logging; failure isolation per source.
+- Acceptance: a failing source does not stop others; rerun is idempotent; run summary stored.
+- Out of scope: per-user search.
+
+### [ ] T14. Per-user job search, scoring and progress screen (L)
+- Depends on: T10, T12
+- Follow: `Architecture.md` 5.3 and 5.4, `appflow.md` 3 and 5, `DATABASE.md` 7
+- Deliverables: `request_job_search()` function with plan limit check; `run-job-search` Edge Function with queue claim; query builder from `search_profile`; source search calls with short-term caching of identical queries; deterministic scoring with weights in `config/constants.ts`; `job_matches` creation; onboarding step 5 progress screen; refresh button logic with limits; scheduled refresh; notification when ready.
+- Acceptance: unit tests for scoring; a new user with a complete profile gets matches; no manual job entry exists; stuck runs are recovered.
+- Out of scope: contact lookup and routing.
+
+### [ ] T15. Contact lookup and categorization (L)
+- Depends on: T14
+- Follow: `Architecture.md` 5.5 and 7, `appflow.md` 6, `PRD.md` 7.3
+- Deliverables: `EmailFinder` interface; mock provider; placeholder for the real provider; `lookup-contacts` Edge Function with daily cap and caching; `jobs.route` update logic; pending timeout rule; contact selection helper for drafts.
+- Acceptance: jobs end as `outreach` only with at least one `valid` contact; pending jobs fall back to `direct_apply` after the timeout; unit tests for routing; provider swap needs no change outside `lib/contacts`.
+- Out of scope: drafting.
+
+### [ ] T16. Jobs feed with filters (L)
+- Depends on: T15, T02
+- Follow: `appflow.md` 7, `PRD.md` 7.4, `design.md` 6.6
+- Deliverables: feed page with tabs (All, Outreach, Apply directly, Checking), search, filters (location, work mode, job type, experience level, posted, company, status, sort), URL-based state, keyset pagination, save and hide actions, empty and loading states, mobile layout.
+- Acceptance: every filter works alone and combined; state survives reload; hidden jobs never return; feed query is paginated and indexed.
+- Out of scope: job detail actions.
+
+### [ ] T17. Job detail (S)
+- Depends on: T16
+- Follow: `appflow.md` 8
+- Deliverables: detail page with description (plain text), why-it-matches summary, category-specific action area (Write email, Prepare application, or existing item links), limit messages.
+- Acceptance: correct action per category; description rendered as text only.
+- Out of scope: the actions themselves.
+
+## Phase 4: Apply directly
+
+### [ ] T18. Tailoring service, validation and PDF generation (L)
+- Depends on: T09, T17
+- Follow: `Architecture.md` 5.6, `DATABASE.md` 3.4 and 7, `rules.md` section 8
+- Deliverables: `direct_applications` migration with RLS and transition functions; `create_direct_application()`; `prepare-application` Edge Function; tailoring and cover letter prompts; fact validation step writing `ai_flags`; PDF generation library chosen and recorded (must run on the chosen host options); generated PDF storage.
+- Acceptance: output uses only source facts; unit tests for the validator with injected false facts; limits enforced; failed preparation moves to `failed` with retry.
+- Out of scope: review UI.
+
+### [ ] T19. Review screen, applications list, mark applied (L)
+- Depends on: T18
+- Follow: `appflow.md` 9, `design.md` 6
+- Deliverables: applications list with status badges and filters; review screen (tailored resume editor, cover letter editor, job description, AI flag handling, regenerate section); approve action; PDF download via signed URLs; "Open job site" (opens `apply_url` in a new tab); "Mark as applied"; cancel; notifications.
+- Acceptance: only valid transitions are possible (also enforced in the database); user edits persist; the dashboard data reflects statuses; no submission to employer sites happens.
+- Out of scope: proof, autofill.
+
+## Phase 5: Outreach
+
+### [ ] T20. Gmail connection (L)
+- Depends on: T05
+- Follow: `Architecture.md` 5.10, `rules.md` sections 9 and 10, `DATABASE.md` 3.5
+- Deliverables: Google Cloud project setup notes; OAuth flow requesting only `gmail.send`; callback route; AES-256-GCM token encryption; `gmail_connections` migration with column-level protection; connect and disconnect UI in Settings; token revocation; verification submission checklist in `Memory.md`.
+- Acceptance: tokens never reach the client or logs; disconnect revokes at Google; works for listed test users; **start the Google verification process now**.
+- Out of scope: sending.
+
+### [ ] T21. Outreach drafting, editor and list (L)
+- Depends on: T15, T20
+- Follow: `appflow.md` 10, `PRD.md` 7.6, `design.md` 6.13
+- Deliverables: `outreach_messages`, `suppression_list`, `optout_tokens` migrations with RLS; `createOutreachDraft` action (best valid contact, usage limit, LLM draft under 150 words by default); draft editor UI; `approve_outreach()` function; outreach list with filters; "Skip" action.
+- Acceptance: only `valid` contacts; draft edits persist; approval records `approved_at`; Connect Gmail prompt when not connected.
+- Out of scope: sending, follow-ups.
+
+### [ ] T22. Sending engine (L)
+- Depends on: T21
+- Follow: `Architecture.md` 5.7, `rules.md` section 9
+- Deliverables: `send-outreach` Edge Function; compare-and-set locking; recheck of suppression, caps, spacing, Gmail connection and contact status; MIME builder with opt-out footer and token; Gmail send with idempotency key; error mapping; scheduling logic honouring the daily cap and spacing; notifications for sent and failed.
+- Acceptance: tests with a mock mail sender prove: no send without approval, no double send on retry, no send to suppressed addresses, caps and spacing respected, unknown-outcome failures are never auto-retried.
+- Out of scope: reply tracking.
+
+### [ ] T23. Opt-out page and suppression (M)
+- Depends on: T22
+- Follow: `PRD.md` 7.6, `DATABASE.md` 3.5, `design.md` 10
+- Deliverables: public `/optout/[token]` page and confirm action using a server route with the service role; global suppression insert; cancellation of pending messages to that address; rate limiting; plain confirmation text.
+- Acceptance: invalid tokens reveal nothing; repeated use is safe; pending messages are cancelled; suppressed addresses can never be queued.
+- Out of scope: user-level do-not-contact (V1.1).
+
+## Phase 6: Dashboard
+
+### [ ] T24. Dashboard and notifications (M)
+- Depends on: T19, T23
+- Follow: `appflow.md` 11 and 14, `design.md` 6.13
+- Deliverables: dashboard with two sections (Outreach, Applied directly) showing counts by status and recent lists; activity feed; onboarding checklist; notifications bell wiring and read state; links with filters applied.
+- Acceptance: counts equal database counts; empty states guide the user; no replies, delivery status or proof appear.
+- Out of scope: analytics.
+
+## Phase 7: Billing
+
+### [ ] T25. Stripe billing and limits (L)
+- Depends on: T24
+- Follow: `PRD.md` 7.8 and 9, `Architecture.md` 5.9, `rules.md` section 7
+- Deliverables: `subscriptions`, `webhook_events` migrations; `config/plans.ts` with placeholder plans and limits; Checkout, Customer Portal, webhook route with signature verification and idempotency; plan sync to `profiles.plan`; central `checkLimit()` and `increment_usage()` used by job searches, tailored applications, drafts, sends, ATS checks; billing page; restricted state on payment failure.
+- Acceptance: Stripe test mode end to end; replayed webhooks are harmless; limits enforced on the server; no data deleted when restricted.
+- Out of scope: Razorpay, packs.
+
+## Phase 8: Account, legal, marketing
+
+### [ ] T26. Settings, data export and account deletion (M)
+- Depends on: T05
+- Follow: `appflow.md` 13, `DATABASE.md` section 8
+- Deliverables: account settings, password change, theme, Gmail section link, export my data (JSON of user-owned rows and file links), delete account (type to confirm; deletes storage objects, revokes Gmail token, cascades rows, keeps minimal audit record).
+- Acceptance: deletion leaves no user files or rows; export contains everything the user owns.
+- Out of scope: notification preferences.
+
+### [ ] T27. Legal pages (S)
+- Depends on: T02
+- Follow: `PRD.md` section 12, `design.md` 10
+- Deliverables: Terms and Privacy pages from templates marked "Template, pending legal review"; consent checkbox and links in sign-up; footer links.
+- Acceptance: pages are reachable without login; wording does not promise outcomes.
+- Out of scope: legal sign-off.
+
+### [ ] T28. Marketing site (M)
+- Depends on: T27
+- Follow: `design.md` 5.3 and 10
+- Deliverables: landing page with the real product excerpt, how it works (two categories), pricing page reading from `config/plans.ts` (placeholders shown as "TBD" or hidden by a flag), FAQ, footer.
+- Acceptance: no invented statistics, logos or testimonials; no gradients or stock imagery; works at 360 px and in both themes.
+- Out of scope: SEO pages.
+
+## Phase 9: Scraping (gated, only after the founder's recorded decision)
+
+### [ ] T29. Scraper worker foundation (L)
+- Depends on: T14. Gate: founder records approval and legal advice in `Memory.md`.
+- Follow: `Architecture.md` section 8, `rules.md` section 17
+- Deliverables: `worker/` project with the `JobSource` adapter runner, rate limiter, honest user agent, backoff and stop-on-block behaviour, ingestion call into the same normalize and upsert path, enable flag `SCRAPER_SOURCES_ENABLED`, hosting notes, runbook.
+- Acceptance: with the flag empty nothing runs; the worker never logs in anywhere; ingestion path reuses existing dedupe.
+- Out of scope: specific sites.
+
+### [ ] T30. First scraper adapters (L per source)
+- Depends on: T29. Gate: per-source founder approval recorded in `Memory.md`.
+- Follow: `rules.md` section 17
+- Deliverables: one adapter per approved source with fixtures and parsing tests; removal switch; metrics on block rate. LinkedIn jobs last and only with explicit approval, or replace with a licensed data provider.
+- Acceptance: public pages only; stops when blocked; product works fully without these adapters.
+- Out of scope: any login-based collection.
+
+## Phase 10: Hardening and launch
+
+### [ ] T31. Security, RLS tests, accessibility and end-to-end tests (L)
+- Depends on: T25, T26, T30 (or T28 if scraping is skipped)
+- Follow: `DATABASE.md` section 5, `rules.md` sections 10 and 12, `design.md` 11
+- Deliverables: RLS test suite covering every table with two users; tests for send guards; Playwright smoke tests (sign up, onboarding, feed filter, prepare application, approve email with mock sender, checkout test mode); accessibility pass; dependency audit; rate limits review; log review for PII.
+- Acceptance: all tests pass; no table is readable across users; no PII in logs.
+
+### [ ] T32. Observability and performance pass (M)
+- Depends on: T31
+- Deliverables: error tracking set up; structured log review; slow query review with indexes; feed and dashboard performance check; cost review for LLM and lookups; alerts for failed cron runs.
+- Acceptance: errors reach the tracker; slowest queries are acceptable; cost per active user is estimated and recorded in `Memory.md`.
+
+### [ ] T33. Deployment and launch checklist (M)
+- Depends on: T32
+- Follow: `Architecture.md` section 12, `ImplementationPlan.md` section 6
+- Deliverables: hosting decision recorded; production Supabase, domain, environment variables, Stripe live mode, Google OAuth production settings and verification status, Cron schedules enabled, backups, legal pages reviewed, launch checklist signed off.
+- Acceptance: all items in `ImplementationPlan.md` Section 6 are met; a real end-to-end run on production passes.
+
+---
+
+## Backlog (not scheduled)
+
+V1.1: manual mark as replied and do-not-contact, one follow-up, auto-send mode, saved searches and alerts, multiple resumes, DOCX export, public ATS checker, optional "both options" per job, Sign in with LinkedIn, notification preferences and emails, retention jobs.
+V2 and later: see `PRD.md` Section 6.

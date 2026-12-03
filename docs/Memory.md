@@ -1,0 +1,127 @@
+# Doorstep: Memory
+
+Purpose: the running record of important decisions, changes, bugs and open questions, so any AI tool (Claude, Copilot or a new one) can continue the project without losing context. Read this file FIRST in every session. Update it at the end of every task.
+
+Format rules: newest entries at the top of each log. Keep entries short and factual. Never put secrets, tokens or personal data here.
+
+---
+
+## 1. Project snapshot (update when it changes)
+
+- Name: Doorstep (working name; availability not verified)
+- What it is: a web app that finds jobs for a job seeker from their profile, resume and LinkedIn data, then sorts each job into **Outreach** (contact email found: AI drafts an email, user approves, sent from user's Gmail) or **Apply directly** (no contact: AI tailors resume and writes cover letter, user reviews once and applies on the employer site). One dashboard tracks both.
+- Roles: one role only (user). No admin, no operator, no human in the loop.
+- Audience: international (job seekers in India, F-1/OPT students targeting the US).
+- Stack: Next.js (App Router, TypeScript), Supabase (Postgres, Auth, Storage, Edge Functions, Cron), Tailwind, Stripe, Gmail API (send-only), Groq LLM (temporary, behind a wrapper).
+- Hosting: undecided (Cloudflare or Vercel plus Supabase). Keep code portable.
+- Docs location: `/docs` (PRD, appflow, Architecture, DATABASE, rules, design, Task, ImplementationPlan, Memory). Pointer files: `CLAUDE.md`, `.github/copilot-instructions.md`.
+- AI tools used: Claude and GitHub Copilot.
+- Founder background: about 2 years building with Next.js and Supabase.
+- Current phase: V1 scaffold generated (2026-11-29). T01 done (2026-12-03). Next: T02 visual and keyboard check, then verify T04, T05, T07 against a real Supabase project, then T06 live, then T08.
+- Docs version: v0.2, plus LinkedIn URL decision and scaffold notes (2026-11-29).
+
+## 2. Decisions log
+
+| ID | Date | Decision | Notes |
+|---|---|---|---|
+| D-001 | 2026-11-28 | Build one app combining outreach and application preparation | Inspired by Backdoor-style outreach and NextGenApply-style applications, but built as automated, user-controlled flows |
+| D-002 | 2026-11-28 | Name: Doorstep | Chosen over Applyease (name already used by other products). Domain and trademark check still pending |
+| D-003 | 2026-11-28 | Stack: Next.js + Supabase | Fastest to build; founder has experience |
+| D-004 | 2026-11-28 | Stripe for payments (USD); other options documented as future | Razorpay and UPI are V2 |
+| D-005 | 2026-11-28 | Pricing and limits are placeholders | `config/plans.ts` |
+| D-006 | 2026-11-28 | English only for V1 | |
+| D-007 | 2026-11-28 | Light and dark themes both required | Design is solid colours only, no gradients, must not look AI-generated |
+| D-008 | 2026-11-28 | Design system: Schibsted Grotesk, deep green primary, brass accent, cool neutral surfaces | Full tokens in `design.md` |
+| D-009 | 2026-11-28 | LLM: Groq for now, behind `LLMProvider`; model name in env | Replace later without changing features |
+| D-010 | 2026-11-28 | Contact-email provider is a placeholder (mock first) | Behind `EmailFinder` interface |
+| D-011 | 2026-11-28 | Hosting undecided | Keep portable; decide before T33 |
+| D-012 | 2026-11-28 | Terms, Privacy and opt-out pages are part of V1 | Templates marked pending legal review |
+| D-013 | 2026-11-28 | **Single role (user) only.** No admin, no operator, no human review | Replaces the earlier operator-based "managed apply" design |
+| D-014 | 2026-11-28 | LinkedIn import and resume parsing are V1; job search starts only after them | |
+| D-015 | 2026-11-29 | LinkedIn import starts from the profile URL the user enters; fetched through a gated `LinkedInProfileProvider` (disabled by default). Upload and paste remain as fallbacks | Founder decision. LinkedIn's open API provides only basic identity data; needs an approval and legal advice recorded in Section 4 before enabling |
+| D-016 | 2026-11-28 | Jobs come from public APIs and public ATS endpoints; scraping adapters are allowed but gated | Off by default; per-source founder approval and legal advice required; separate worker |
+| D-017 | 2026-11-28 | Two job categories decided by contact lookup: Outreach (valid contact found) or Apply directly | Category belongs to the job; one category per job in V1 |
+| D-018 | 2026-11-28 | Apply directly: AI tailors resume and writes cover letter; user reviews once, downloads PDF, applies on employer site, marks as applied | Self-reported; no submission by Doorstep |
+| D-019 | 2026-11-28 | Outreach: user approves each email; sent from user's Gmail with send-only scope | No send without per-email approval in V1 |
+| D-020 | 2026-11-28 | No adding jobs by URL; all jobs come from Doorstep's own search | |
+| D-021 | 2026-11-28 | One dashboard with two sections: Outreach and Applied directly | |
+| D-022 | 2026-11-28 | Recruiter reply handling, delivery status and proof are later (V2) | |
+| D-023 | 2026-11-28 | Manual "mark as replied" and follow-ups are V1.1 | Follow-ups are unsafe without reply tracking |
+| D-024 | 2026-11-28 | PDF export of tailored resume and cover letter is V1 | Needed for applying |
+| D-025 | 2026-11-28 | Filters in V1: keyword, category, location, work mode, job type, experience level, posted date, company, status, sort | PRD 7.4 |
+| D-026 | 2026-11-28 | Async work uses the database as a queue plus Supabase Cron polling Edge Functions | Portable across hosts |
+| D-027 | 2026-11-29 | Scraping: only data that is available, plus public APIs and the LinkedIn API where they exist | LinkedIn's open API gives sign-in data only; its jobs and talent APIs need partner approval. Scrapers stay gated (D-016) |
+| D-028 | 2026-11-29 | V1 scaffold generated from the docs (Next.js 16, Tailwind 4, pnpm) | See Section 8 for what is built and what is stubbed |
+
+Decisions the founder confirmed on 2026-11-29: D-015 (revised), D-016, D-017, D-023, D-024, one category per job.
+
+## 3. Open questions
+
+1. Domain, trademark and app-store check for "Doorstep".
+2. Which public job APIs and ATS endpoints to use first; read their terms (needed for T12).
+3. Which email-finder provider (needed for real contact lookups, T15).
+4. Pricing, limits, subscription versus packs.
+5. Hosting for the Next.js app and for the scraper worker.
+6. Transactional email provider (V1.1).
+7. Scraping: which sources, legal advice, whether to use a licensed data provider instead. No scraper may be enabled until approvals are recorded in Section 4.
+8. Should every job offer both outreach and apply options (V1.1)?
+9. Public ATS checker in V1 or V1.1?
+10. Retention periods for contacts and inactive jobs.
+
+## 4. Scraping approvals (empty until the founder records them)
+
+| Source | Approved by | Date | Legal advice received | Notes |
+|---|---|---|---|---|
+| (none) | | | | No scraper is enabled |
+
+## 5. Task progress log (newest first)
+
+| Date | Task | Result | Notes |
+|---|---|---|---|
+| 2026-12-03 | T01 Design tokens, fonts and theme | Done | WCAG contrast check of every text and control pair in both themes; 6 hex values adjusted; lint, typecheck and 57 tests pass |
+| 2026-11-29 | V1 scaffold generated | Done | Next.js 16 project, migrations tested on embedded Postgres, 57 unit tests, typecheck, lint and build pass (build checked with the Google font mocked, see notes) |
+| 2026-11-28 | Docs v0.2 written | Done | PRD, appflow, Architecture, DATABASE, rules, design, Task, ImplementationPlan, Memory, pointer files |
+
+## 6. Bugs and issues (newest first)
+
+| Date | Issue | Cause | Fix | Status |
+|---|---|---|---|---|
+| (none yet) | | | | |
+
+## 7. Changes to the plan or schema (newest first)
+
+| Date | Change | Reason | Files affected |
+|---|---|---|---|
+| 2026-12-03 | Token hex values changed to pass WCAG AA: light `--border-strong` #B8C1C7 to #83898D, `--text-subtle` #7A8784 to #677270, `--accent` #9A6B00 to #8E6300, `--success` #2E7D4F to #2C774B; dark `--border-strong` #435054 to #6A7477, `--text-subtle` #7C8987 to #7D8A88 | design.md says adjust hex values, not rules, when a pair fails | design.md, globals.css |
+| 2026-11-29 | Scaffold: added `user_feed` view (0009), `processing_started_at` and `contact_lookup_claimed_at` columns, column-level privileges, service-role-only functions, approval check constraint | Needed to implement the feed, queue claiming and forged-status protection | DATABASE.md, migrations |
+| 2026-11-29 | LinkedIn import now starts from the profile URL through a gated provider; upload and paste are fallbacks | Founder decision | PRD, Architecture, appflow, rules, Task T10 |
+| 2026-11-28 | v0.2: removed admin and operator; added LinkedIn import (V1), two job categories, appflow and implementation plan; removed URL job entry; moved follow-ups and replies later | Founder revision | All docs |
+
+## 8. Technical notes (fill in as you build)
+
+- Versions at scaffold time: Next.js 16.4.6 (`proxy.ts` replaces `middleware.ts`), React 19.3.1, Tailwind CSS 4, Zod 4, TypeScript 5.9.3 and ESLint 9.39.5 (pinned: the newest TypeScript 7 and ESLint 10 did not match Next 16's peer ranges), pnpm 12, Node 22.
+- Fonts: `next/font/google` downloads Schibsted Grotesk at build time, so `pnpm build` needs internet. In the build sandbox the default Turbopack build could not download it; the build was verified with `next build --webpack` and a mocked font response, and a Turbopack build without the font compiled successfully.
+- Theme: `next-themes` (local storage, no flash) instead of a cookie.
+- Rate limiter (`src/lib/rate-limit.ts`) is per instance and in memory. Replace with a shared store in T31.
+- Jobs feed uses offset pagination for now; move to keyset in T16 if feeds grow.
+- Limits live in `src/config/plans.ts` only; database functions are service-role only and Server Actions check limits first.
+- Parsing libraries chosen (T09): (not yet)
+- PDF library chosen (T18): (not yet)
+- Job sources enabled (T12): (not yet)
+- Email-finder provider (T15): mock
+- Gmail verification status (T20): (not started)
+- LinkedIn profile provider (T10): interface and `disabled` implementation only; no approval recorded in Section 4
+- Contrast check results (T01, 2026-12-03): before fixes, light accent on accent-soft 3.98, light success on success-soft 4.18, `--border-strong` input boundaries 1.67 to 2.11 (need 3:1), placeholders 3.73 (light) and 4.45 (dark). After fixes every body, muted, link, badge, button and focus pair is at least 4.5:1 (text) or 3:1 (boundaries) in both themes. Only disabled text on `--surface-muted` stays under 4.5 (4.23 light, 4.03 dark), which WCAG exempts. Destructive button uses `--on-primary` text: 6.54 light, 7.21 dark. Exception to "no hex outside globals.css": `viewport.themeColor` in `src/app/layout.tsx` (browser chrome meta tag cannot read CSS variables).
+- Cost per active user estimate (T32): (not yet)
+
+## 9. How to resume in a new AI tool or session
+
+1. Paste this prompt:
+   ```
+   Read docs/Memory.md, docs/rules.md, docs/PRD.md, docs/appflow.md, docs/Architecture.md,
+   docs/DATABASE.md, docs/design.md, docs/Task.md in that order. Summarize the project in 10 lines
+   and tell me the next unticked task. Do not write code until I confirm.
+   ```
+2. Check Section 1 (current phase) and Section 5 (last tasks).
+3. Give the tool one task at a time.
+4. At the end of every task, update Sections 1, 5, 6, 7 and 8.

@@ -1,0 +1,77 @@
+import { z } from "zod";
+
+/**
+ * Environment access. Rules (docs/rules.md section 5): read process.env only in src/config and src/lib.
+ * Values are validated lazily so the app can start (and pages can explain what is missing) before
+ * every integration is configured. Use requireEnv() where a value is mandatory for a feature.
+ */
+
+const publicSchema = z.object({
+  NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
+  NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
+});
+
+const serverSchema = z.object({
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
+  GROQ_API_KEY: z.string().min(1).optional(),
+  GROQ_MODEL: z.string().min(1).optional(),
+  STRIPE_SECRET_KEY: z.string().min(1).optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().min(1).optional(),
+  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+  GOOGLE_GMAIL_REDIRECT_URI: z.string().url().optional(),
+  TOKEN_ENCRYPTION_KEY: z.string().min(1).optional(),
+  EMAIL_FINDER_PROVIDER: z.string().default("mock"),
+  EMAIL_FINDER_API_KEY: z.string().optional(),
+  JOB_SOURCES_ENABLED: z.string().default("mock"),
+  SCRAPER_SOURCES_ENABLED: z.string().default(""),
+  LINKEDIN_PROFILE_FETCH: z.enum(["disabled", "provider", "worker"]).default("disabled"),
+  LINKEDIN_PROVIDER_API_KEY: z.string().optional(),
+});
+
+export type PublicEnv = z.infer<typeof publicSchema>;
+export type ServerEnv = z.infer<typeof serverSchema>;
+
+/** Literal references are required so Next.js can inline NEXT_PUBLIC_* values in client bundles. */
+function readPublicRaw() {
+  return {
+    NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL || undefined,
+    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL || undefined,
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || undefined,
+  };
+}
+
+export function isSupabaseConfigured(): boolean {
+  const raw = readPublicRaw();
+  return Boolean(raw.NEXT_PUBLIC_SUPABASE_URL && raw.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+}
+
+export function getPublicEnv(): PublicEnv {
+  const parsed = publicSchema.safeParse(readPublicRaw());
+  if (!parsed.success) {
+    throw new Error(
+      "Missing or invalid public environment variables. Copy .env.example to .env.local and set " +
+        "NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.",
+    );
+  }
+  return parsed.data;
+}
+
+export function getServerEnv(): ServerEnv {
+  const raw = Object.fromEntries(Object.entries(process.env).map(([k, v]) => [k, v === "" ? undefined : v]));
+  const parsed = serverSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error("Invalid server environment variables. Check .env.local against .env.example.");
+  }
+  return parsed.data;
+}
+
+/** Return a mandatory server variable or throw a clear error naming it. */
+export function requireEnv<K extends keyof ServerEnv>(name: K): NonNullable<ServerEnv[K]> {
+  const value = getServerEnv()[name];
+  if (value === undefined || value === null || value === "") {
+    throw new Error(`Environment variable ${String(name)} is required for this feature. See .env.example.`);
+  }
+  return value as NonNullable<ServerEnv[K]>;
+}

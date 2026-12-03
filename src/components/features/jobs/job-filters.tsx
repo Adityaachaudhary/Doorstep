@@ -1,0 +1,114 @@
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { Input, Select } from "@/components/ui/input";
+import type { JobFilters } from "@/lib/jobs/filters";
+import { humanize } from "@/lib/utils";
+import { EXPERIENCE_LEVELS, JOB_TYPES, WORK_MODES } from "@/types/domain";
+
+function CheckGroup({
+  legend,
+  name,
+  options,
+  selected,
+}: {
+  legend: string;
+  name: string;
+  options: readonly string[];
+  selected: string[];
+}) {
+  return (
+    <fieldset className="flex flex-col gap-1.5">
+      <legend className="mb-1 text-body-sm font-semibold">{legend}</legend>
+      {options.map((option) => (
+        <label key={option} className="flex items-center gap-2 text-body-sm">
+          <input
+            type="checkbox"
+            name={name}
+            value={option}
+            defaultChecked={selected.includes(option)}
+            className="size-4 accent-[var(--primary)]"
+          />
+          {humanize(option)}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Server-rendered GET form: filters live in the URL, so views are shareable and survive reloads. */
+export function JobFiltersPanel({ filters }: { filters: JobFilters }) {
+  return (
+    <form method="get" action="/jobs" className="flex flex-col gap-5">
+      {filters.category !== "all" ? <input type="hidden" name="category" value={filters.category} /> : null}
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="q" className="text-body-sm font-semibold">
+          Search
+        </label>
+        <Input id="q" name="q" defaultValue={filters.q} placeholder="Title, company or skill" />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="location" className="text-body-sm font-semibold">
+          Location
+        </label>
+        <Input
+          id="location"
+          name="location"
+          defaultValue={filters.locations.join(", ")}
+          placeholder="City or country"
+        />
+      </div>
+      <CheckGroup legend="Work mode" name="workMode" options={WORK_MODES} selected={filters.workModes} />
+      <CheckGroup legend="Job type" name="jobType" options={JOB_TYPES} selected={filters.jobTypes} />
+      <CheckGroup
+        legend="Experience level"
+        name="experience"
+        options={EXPERIENCE_LEVELS}
+        selected={filters.experience}
+      />
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="posted" className="text-body-sm font-semibold">
+          Posted
+        </label>
+        <Select id="posted" name="posted" defaultValue={filters.posted}>
+          <option value="any">Any time</option>
+          <option value="1">Last 24 hours</option>
+          <option value="3">Last 3 days</option>
+          <option value="7">Last 7 days</option>
+          <option value="30">Last 30 days</option>
+        </Select>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="company" className="text-body-sm font-semibold">
+          Company
+        </label>
+        <Input id="company" name="company" defaultValue={filters.company} />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="status" className="text-body-sm font-semibold">
+          Status
+        </label>
+        <Select id="status" name="status" defaultValue={filters.status}>
+          <option value="active">All except hidden</option>
+          <option value="new">New</option>
+          <option value="saved">Saved</option>
+          <option value="hidden">Hidden</option>
+        </Select>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="sort" className="text-body-sm font-semibold">
+          Sort
+        </label>
+        <Select id="sort" name="sort" defaultValue={filters.sort}>
+          <option value="relevance">Relevance</option>
+          <option value="newest">Newest</option>
+        </Select>
+      </div>
+      <div className="flex items-center gap-3">
+        <Button type="submit">Apply filters</Button>
+        <Link href="/jobs" className="text-body-sm text-primary underline underline-offset-4">
+          Clear
+        </Link>
+      </div>
+    </form>
+  );
+}

@@ -1,0 +1,51 @@
+/** Caps, spacing, TTLs, scoring weights and file limits. No magic numbers elsewhere (docs/rules.md section 4). */
+
+export const FILE_LIMITS = {
+  maxUploadBytes: 5 * 1024 * 1024,
+  resumeMimeTypes: [
+    "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ],
+  linkedinMimeTypes: ["application/pdf", "application/zip", "text/csv"],
+} as const;
+
+export const OUTREACH = {
+  defaultDailySendCap: 15,
+  maxDailySendCap: 200,
+  minSpacingMinutes: 4,
+  /** Hour of day (UTC) when the next sending window opens once a day is full. */
+  sendWindowStartHourUtc: 9,
+  draftMaxWords: 150,
+  followupAfterDays: 5, // V1.1
+} as const;
+
+export const CONTACTS = {
+  lookupTtlDays: 30,
+  lookupsPerDay: 200,
+  routePendingMaxHours: 24,
+} as const;
+
+export const JOB_SEARCH = {
+  minMatchScore: 35,
+  maxQueriesPerRun: 8,
+  queryCacheHours: 6,
+  runStuckMinutes: 15,
+  pageSize: 25,
+} as const;
+
+/** Relevance score weights. They must add up to 100 (checked in tests). */
+export const MATCH_WEIGHTS = {
+  title: 35,
+  skills: 25,
+  location: 15,
+  workMode: 5,
+  jobType: 5,
+  experience: 5,
+  recency: 10,
+} as const;
+
+export const PREPARATION = {
+  stuckAfterMinutes: 10,
+  maxJobDescriptionChars: 12000,
+  maxResumeChars: 20000,
+} as const;

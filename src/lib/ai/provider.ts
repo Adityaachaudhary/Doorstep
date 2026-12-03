@@ -1,0 +1,71 @@
+import type { ZodType } from "zod";
+import { AppError } from "@/lib/errors";
+
+/**
+ * All model calls go through this interface (docs/rules.md section 8).
+ * Groq is the first implementation. Replace it without touching features.
+ */
+export interface LLMProvider {
+  generateText(input: GenerateTextInput): Promise<string>;
+  generateJson<T>(input: GenerateJsonInput<T>): Promise<T>;
+}
+
+export interface GenerateTextInput {
+  system: string;
+  prompt: string;
+  maxTokens?: number;
+  temperature?: number;
+}
+
+export interface GenerateJsonInput<T> {
+  system: string;
+  prompt: string;
+  schema: ZodType<T>;
+  maxTokens?: number;
+}
+
+/**
+ * Shared JSON generation with validation and ONE repair retry.
+ * `complete` is the provider-specific call that asks for JSON text.
+ */
+export async function generateValidatedJson<T>(
+  input: GenerateJsonInput<T>,
+  complete: (system: string, prompt: string) => Promise<string>,
+  onUsage?: (info: { attempts: number }) => void,
+): Promise<T> {
+  const parse = (raw: string): { ok: true; data: T } | { ok: false; reason: string } => {
+    let json: unknown;
+    try {
+      json = JSON.parse(stripCodeFence(raw));
+    } catch {
+      return { ok: false, reason: "The output was not valid JSON." };
+    }
+    const result = input.schema.safeParse(json);
+    if (result.success) return { ok: true, data: result.data };
+    return {
+      ok: false,
+      reason: result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
+    };
+  };
+
+  const first = parse(await complete(input.system, input.prompt));
+  if (first.ok) {
+    onUsage?.({ attempts: 1 });
+    return first.data;
+  }
+
+  const repairPrompt =
+    `${input.prompt}\n\nYour previous answer was rejected: ${first.reason}\n` +
+    "Return only corrected JSON that matches the required shape. No commentary.";
+  const second = parse(await complete(input.system, repairPrompt));
+  onUsage?.({ attempts: 2 });
+  if (second.ok) return second.data;
+
+  throw new AppError("AI_FAILED", "The AI response could not be used. Please try again.");
+}
+
+export function stripCodeFence(text: string): string {
+  const trimmed = text.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenced?.[1] ?? trimmed;
+}

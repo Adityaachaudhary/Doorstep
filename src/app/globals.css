@@ -1,0 +1,185 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design tokens: docs/design.md section 2. Solid colours only. Use tokens, never raw hex in components. */
+:root {
+  --bg: #f3f5f6;
+  --surface: #ffffff;
+  --surface-muted: #e9edef;
+  --border: #d5dbdf;
+  --border-strong: #83898d;
+  --text: #1a2523;
+  --text-muted: #4f5d5a;
+  --text-subtle: #677270;
+  --primary: #0f5c4d;
+  --primary-hover: #0b4a3e;
+  --primary-active: #083a31;
+  --primary-soft: #ddebe7;
+  --on-primary: #ffffff;
+  --accent: #8e6300;
+  --accent-soft: #f5ecd3;
+  --success: #2c774b;
+  --success-soft: #dceee3;
+  --danger: #b3261e;
+  --danger-soft: #f8dedb;
+  --info: #2b5fa8;
+  --info-soft: #dee8f5;
+
+  --radius-control: 6px;
+  --radius-panel: 8px;
+  --radius-overlay: 12px;
+  --radius-tag: 4px;
+
+  --shadow-popover: 0 4px 16px rgba(20, 26, 28, 0.12);
+  --overlay: rgba(26, 37, 35, 0.4);
+}
+
+.dark {
+  --bg: #141a1c;
+  --surface: #1b2224;
+  --surface-muted: #232b2e;
+  --border: #2f3a3d;
+  --border-strong: #6a7477;
+  --text: #e6ebea;
+  --text-muted: #a5b1af;
+  --text-subtle: #7d8a88;
+  --primary: #5fb89d;
+  --primary-hover: #7ccbb3;
+  --primary-active: #94d8c3;
+  --primary-soft: #1d302b;
+  --on-primary: #0c1a16;
+  --accent: #d9a441;
+  --accent-soft: #33291a;
+  --success: #63be8a;
+  --success-soft: #1b2f25;
+  --danger: #f0877f;
+  --danger-soft: #3a1f1d;
+  --info: #82aee8;
+  --info-soft: #1c2a3e;
+
+  --shadow-popover: 0 4px 16px rgba(0, 0, 0, 0.5);
+  --overlay: rgba(0, 0, 0, 0.55);
+}
+
+/* Tailwind names for the tokens. Utilities: bg-canvas, bg-surface, border-line, text-fg, text-fg-muted, bg-primary, ... */
+@theme inline {
+  --color-canvas: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--text);
+  --color-fg-muted: var(--text-muted);
+  --color-fg-subtle: var(--text-subtle);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-active: var(--primary-active);
+  --color-primary-soft: var(--primary-soft);
+  --color-on-primary: var(--on-primary);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-overlay: var(--overlay);
+
+  --radius-control: var(--radius-control);
+  --radius-panel: var(--radius-panel);
+  --radius-overlay: var(--radius-overlay);
+  --radius-tag: var(--radius-tag);
+
+  --shadow-popover: var(--shadow-popover);
+
+  --font-sans:
+    var(--font-schibsted), system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Type scale: docs/design.md section 3. Utilities: text-display, text-h1 ... text-caption. */
+@theme {
+  --text-display: 48px;
+  --text-display--line-height: 52px;
+  --text-display--letter-spacing: -0.02em;
+  --text-display--font-weight: 700;
+  --text-h1: 32px;
+  --text-h1--line-height: 40px;
+  --text-h1--letter-spacing: -0.015em;
+  --text-h1--font-weight: 650;
+  --text-h2: 24px;
+  --text-h2--line-height: 32px;
+  --text-h2--letter-spacing: -0.01em;
+  --text-h2--font-weight: 650;
+  --text-h3: 20px;
+  --text-h3--line-height: 28px;
+  --text-h3--letter-spacing: -0.005em;
+  --text-h3--font-weight: 600;
+  --text-h4: 16px;
+  --text-h4--line-height: 24px;
+  --text-h4--font-weight: 600;
+  --text-body: 16px;
+  --text-body--line-height: 24px;
+  --text-body-sm: 14px;
+  --text-body-sm--line-height: 20px;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-caption--letter-spacing: 0.01em;
+  --text-caption--font-weight: 500;
+}
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+
+  html {
+    color-scheme: light;
+    scroll-padding-top: 4rem;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 24px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :where(a, button, input, select, textarea, [role="tab"], [role="checkbox"], [role="switch"]):focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Skeleton blocks pulse in opacity only: no shimmer gradients. */
+  @keyframes doorstep-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.55;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
