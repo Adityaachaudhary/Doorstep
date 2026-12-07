@@ -49,3 +49,8 @@ export const PREPARATION = {
   maxJobDescriptionChars: 12000,
   maxResumeChars: 20000,
 } as const;
+
+export const NOTIFICATIONS = {
+  /** Most recent notifications shown in the top bar bell. */
+  bellLimit: 10,
+} as const;

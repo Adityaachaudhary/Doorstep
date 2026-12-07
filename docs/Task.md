@@ -18,9 +18,9 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T00 | Done | Dev server, build, lint, typecheck and unit tests pass |
 | T01 | Done | Contrast check done 2026-12-03; six token values adjusted (see `Memory.md` section 8) |
 | T02 | Done | 2026-12-03: added Radio, Drawer, File drop; fixed class merging, badge tone, disabled states; browser-checked in both themes and with the keyboard |
-| T03 | Done | Migrations 0001 to 0009, RLS, column privileges, functions, seed, tested by `scripts/test-migrations.py`. Types are hand-written in `src/types/domain.ts`; run `pnpm db:types` once a project is linked |
-| T04 | Built | Sign up, login, Google, forgot password, callback, proxy protection, in-memory rate limit. Verify against a real Supabase project |
-| T05 | Built | App shell with sidebar, drawer, theme toggle, user menu. Notifications bell is a placeholder (T24) |
+| T03 | Done | Migrations 0001 to 0010, RLS, column privileges, functions, seed. Applied to the hosted Supabase project on 2026-12-04 and checked there with two test users (see `Memory.md`). Types are hand-written in `src/types/domain.ts` |
+| T04 | Done | 2026-12-04: checked live against the hosted project (18 checks). Added the set-new-password page, `token_hash` email links (work on any device) and `emailVerified` on the session user. Google sign-in code is ready; the provider is off until the founder adds the Google OAuth client |
+| T05 | Done | 2026-12-07: bell lists the latest notifications from the `notifications` table (marking read is T24), mobile nav uses the Drawer primitive, skip link, logo in the top bar below `lg`; checked live at 1280 and 360 px in both themes |
 | T06 | Built | `LLMProvider`, Groq adapter, mock, JSON validation with one repair retry, tested. Not run against Groq |
 | T07 | Built | Preferences form and action. Verify against a real project |
 | T08 to T11 | Stub | Planned screens, `lib/documents` stubs, LinkedIn provider interface (disabled) and URL validation exist |
@@ -71,14 +71,14 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Acceptance: creating an auth user creates `profiles` and `candidate_profiles`; a second user cannot read the first user's rows (test); `plan` cannot be changed by the user.
 - Out of scope: other tables.
 
-### [ ] T04. Authentication (M)
+### [x] T04. Authentication (M)
 - Depends on: T02, T03
 - Follow: `PRD.md` 7.1, `appflow.md` sections 2 to 3
 - Deliverables: sign-up, login, logout, forgot and reset password, Google sign-in, email verification flow, auth callback, middleware protecting `(app)` routes with return-to-page after login, session refresh.
 - Acceptance: unauthenticated users are redirected; verified status is available to server code; errors are shown per `design.md` copy rules; rate limiting on auth forms.
 - Out of scope: LinkedIn sign-in (V1.1).
 
-### [ ] T05. App shell (S)
+### [x] T05. App shell (S)
 - Depends on: T02, T04
 - Follow: `design.md` 5.1, `appflow.md` 2
 - Deliverables: signed-in layout with sidebar (Dashboard, Jobs, Applications, Outreach, Profile, Billing, Settings), top bar with theme toggle, user menu and notifications bell (list from `notifications`), responsive drawer below `lg`, placeholder pages with empty states, `loading.tsx` and `error.tsx`.

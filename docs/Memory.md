@@ -17,7 +17,8 @@ Format rules: newest entries at the top of each log. Keep entries short and fact
 - Docs location: `/docs` (PRD, appflow, Architecture, DATABASE, rules, design, Task, ImplementationPlan, Memory). Pointer files: `CLAUDE.md`, `.github/copilot-instructions.md`.
 - AI tools used: Claude and GitHub Copilot.
 - Founder background: about 2 years building with Next.js and Supabase.
-- Current phase: V1 scaffold generated (2026-11-29). T01 and T02 done (2026-12-03). Next: create the Supabase project (founder deciding), then verify T04, T05, T07 against it, then T06 live, then T08.
+- Current phase: V1 scaffold generated (2026-11-29). T01 and T02 done (2026-12-03). Supabase project created and schema applied, T04 done (2026-12-04). T05 done (2026-12-07). Next: T06 (AI provider wrapper, needs a Groq key to run live), then T07, then T08.
+- Supabase: one hosted project "Doorstep" (ref `yqndnwjfudlndsycsmrz`, region ap-south-1 Mumbai, free plan) used for development. No local Supabase (no Docker on the founder's machine, by decision). Keys live only in `.env.local`.
 - Docs version: v0.2, plus LinkedIn URL decision and scaffold notes (2026-11-29).
 
 ## 2. Decisions log
@@ -52,6 +53,7 @@ Format rules: newest entries at the top of each log. Keep entries short and fact
 | D-026 | 2026-11-28 | Async work uses the database as a queue plus Supabase Cron polling Edge Functions | Portable across hosts |
 | D-027 | 2026-11-29 | Scraping: only data that is available, plus public APIs and the LinkedIn API where they exist | LinkedIn's open API gives sign-in data only; its jobs and talent APIs need partner approval. Scrapers stay gated (D-016) |
 | D-028 | 2026-11-29 | V1 scaffold generated from the docs (Next.js 16, Tailwind 4, pnpm) | See Section 8 for what is built and what is stubbed |
+| D-029 | 2026-12-04 | Development database is a hosted Supabase project (Doorstep, Mumbai region); no Docker or local Supabase | Founder decision. Work proceeds one task at a time with a founder review after each task |
 
 Decisions the founder confirmed on 2026-11-29: D-015 (revised), D-016, D-017, D-023, D-024, one category per job.
 
@@ -78,6 +80,10 @@ Decisions the founder confirmed on 2026-11-29: D-015 (revised), D-016, D-017, D-
 
 | Date | Task | Result | Notes |
 |---|---|---|---|
+| 2026-12-07 | T05 App shell | Done | Notifications bell now lists the 10 latest rows from `notifications` (RLS, own rows only) with unread count in its label; stored links are kept only if they are same-site paths (`safeNextPath`); a failed query shows an empty bell instead of breaking the page. Mobile nav moved to the Drawer primitive. Added skip link to main content and the logo in the top bar below `lg`. Live check with a throwaway user (deleted after): 62 of 62 passed at 1280 and 360 px in light and dark (sizes 248/56 px, active item, drawer navigation to every page and Escape, skip link, bell list, off-site link dropped, no overflow, no console errors). 71 unit tests, typecheck, lint and build pass |
+| 2026-12-04 | T04 Authentication | Done | Live check on the hosted project, 18 of 18 passed: protected-route redirect with return page, wrong-password error, login to next page, sign-up trigger rows, signed-in users kept off auth pages, session after reload, log out, expired reset page, recovery link on a second browser, password mismatch, new password saved, old password rejected, bad callback link, login rate limit, no console errors. Added `/reset-password` page and `updatePasswordAction`, `token_hash` support in `/auth/callback`, `emailVerified` on `SessionUser`, "Log out" wording; 63 unit tests pass |
+| 2026-12-04 | Google sign-in wiring | Code done, waiting on founder | Google button now returns users to the page they came from (login: `next` or /dashboard; sign-up: /onboarding), rate limited, failure logged without PII. Provider is still disabled in Supabase until the founder adds the Google OAuth client |
+| 2026-12-04 | Supabase project setup | Done | Project created; migrations 0001 to 0010 applied; dev seed loaded (12 jobs, 6 Outreach, 6 Apply directly); live two-user RLS test passed; security advisor clean except intended service-only tables; `.env.local` has URL and publishable key |
 | 2026-12-03 | T02 UI primitives | Done | Added Radio, Drawer, File drop; fixed cn() class merging, Apply directly badge tone, link button padding, disabled checkbox and switch, StatGroup markup, focus rings on tag input and tab panels; /dev/ui checked in Chromium in both themes (no console errors, 78 tab stops with visible focus, dialog focus trap and Escape, no overflow at 360 px, no gradients or panel shadows); 60 tests pass |
 | 2026-12-03 | T01 Design tokens, fonts and theme | Done | WCAG contrast check of every text and control pair in both themes; 6 hex values adjusted; lint, typecheck and 57 tests pass |
 | 2026-11-29 | V1 scaffold generated | Done | Next.js 16 project, migrations tested on embedded Postgres, 57 unit tests, typecheck, lint and build pass (build checked with the Google font mocked, see notes) |
@@ -87,6 +93,8 @@ Decisions the founder confirmed on 2026-11-29: D-015 (revised), D-016, D-017, D-
 
 | Date | Issue | Cause | Fix | Status |
 |---|---|---|---|---|
+| 2026-12-04 | Hydration mismatch warning on `<body>` after login | Browser extensions (Grammarly, Liner) add `data-*` attributes to `<body>` before React hydrates | `suppressHydrationWarning` on `<body>` in `src/app/layout.tsx` (one level only; children still checked) | Fixed |
+| 2026-12-04 | `anon` had all privileges on the `user_feed` view on hosted Supabase | Supabase default privileges grant new objects to `anon` and `authenticated`; 0007 revoked table grants but the view was created later in 0009. The embedded-Postgres test has no such defaults, so it could not catch this | Migration 0010 revokes them, removes the default privileges and pins function `search_path` | Fixed |
 | 2026-12-03 | Text colour lost on primary and destructive buttons (and badges lost the caption size) | `tailwind-merge` read the custom type-scale classes (`text-body-sm`, `text-caption`, ...) as text colours and removed the real colour class | Registered the type scale as a font-size group in `cn()` (`src/lib/utils.ts`), unit test in `tests/unit/utils.test.ts` | Fixed |
 | 2026-12-03 | `/dev/ui` colour swatches were empty | Tailwind 4 `@theme inline` does not emit `--color-*` variables | Swatches read the `globals.css` variables directly | Fixed |
 
@@ -94,6 +102,8 @@ Decisions the founder confirmed on 2026-11-29: D-015 (revised), D-016, D-017, D-
 
 | Date | Change | Reason | Files affected |
 |---|---|---|---|
+| 2026-12-07 | Added `NOTIFICATIONS.bellLimit` (10) to `src/config/constants.ts`; new `src/server/services/notifications.ts` | T05 bell reads the notifications table | constants.ts, services |
+| 2026-12-04 | Added migration 0010 (privilege hardening); `seed_dev_matches` pins `search_path` | Found when applying to hosted Supabase | supabase/migrations/0010_harden_privileges.sql, supabase/seed.sql, DATABASE.md |
 | 2026-12-03 | Token hex values changed to pass WCAG AA: light `--border-strong` #B8C1C7 to #83898D, `--text-subtle` #7A8784 to #677270, `--accent` #9A6B00 to #8E6300, `--success` #2E7D4F to #2C774B; dark `--border-strong` #435054 to #6A7477, `--text-subtle` #7C8987 to #7D8A88 | design.md says adjust hex values, not rules, when a pair fails | design.md, globals.css |
 | 2026-11-29 | Scaffold: added `user_feed` view (0009), `processing_started_at` and `contact_lookup_claimed_at` columns, column-level privileges, service-role-only functions, approval check constraint | Needed to implement the feed, queue claiming and forged-status protection | DATABASE.md, migrations |
 | 2026-11-29 | LinkedIn import now starts from the profile URL through a gated provider; upload and paste are fallbacks | Founder decision | PRD, Architecture, appflow, rules, Task T10 |
@@ -113,8 +123,15 @@ Decisions the founder confirmed on 2026-11-29: D-015 (revised), D-016, D-017, D-
 - Email-finder provider (T15): mock
 - Gmail verification status (T20): (not started)
 - LinkedIn profile provider (T10): interface and `disabled` implementation only; no approval recorded in Section 4
-- UI primitives (T02): Select and Radio are native elements styled to the tokens (keyboard and form behaviour for free, no new library). Drawer is built on the Radix dialog already in use. File drop wraps a real file input; its type and size check is early feedback only, the server must check content (T08). Toasts keep `--shadow-popover` because they float over content like popovers. `src/components/layout/mobile-nav.tsx` still has its own drawer markup; switching it to the Drawer primitive belongs to T05. Playwright Chromium is installed locally for browser checks.
+- Supabase checks (2026-12-04), run on the live project inside a rolled-back transaction: sign-up trigger creates `profiles` and `candidate_profiles`; user A sees own 12 matches, feed and 6 related contacts, can rename self, cannot set `plan`, call service functions, insert jobs, read `suppression_list` or the Gmail token column; user B sees none of A's matches, feed or contacts and changes 0 of A's rows; `anon` cannot read `jobs` or `user_feed`. Security advisor: only INFO "RLS enabled, no policy" on `audit_log`, `job_sync_runs`, `optout_tokens`, `suppression_list`, `webhook_events` (intended: service role only).
+- `scripts/test-migrations.py` cannot run on the founder's machine: `pgserver` has no build for Python 3.15 on Windows. Use the live project checks above, or run the script in CI or with Python 3.12.
+- The dev server runs on port 3000 (`NEXT_PUBLIC_APP_URL=http://localhost:3000`). An earlier note said 3001; the process on 3000 was Doorstep's own dev server.
+- Auth email links: `/auth/callback` accepts both `?code=` (PKCE: works only in the browser that asked for the email) and `?token_hash=&type=` (works on any device). To use the second, set the Supabase email templates (Authentication > Emails) to link to `{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=<type>&next=<page>`: Confirm signup `type=signup&next=/onboarding`, Reset password `type=recovery&next=/reset-password`, Magic link `type=magiclink&next=/dashboard`, Change email `type=email_change&next=/settings`. Until then the default templates (PKCE) keep working on the same browser.
+- `.env.local` values must not have a comment on the same line; tools other than Next.js read the comment as part of the value.
+- Google sign-in (AUTH-02): Supabase hosts the OAuth flow. Google Cloud OAuth client (Web) redirect URI is `https://yqndnwjfudlndsycsmrz.supabase.co/auth/v1/callback`; the client ID and secret go in Supabase Authentication > Providers > Google, not in `.env.local`. Supabase redirect allow list needs `http://localhost:3000/**` because the callback carries `?next=`. The same Google Cloud project is reused for Gmail send in T20 (separate flow, `GOOGLE_CLIENT_*` env vars).
+- UI primitives (T02): Select and Radio are native elements styled to the tokens (keyboard and form behaviour for free, no new library). Drawer is built on the Radix dialog already in use. File drop wraps a real file input; its type and size check is early feedback only, the server must check content (T08). Toasts keep `--shadow-popover` because they float over content like popovers. `src/components/layout/mobile-nav.tsx` uses the Drawer primitive since T05. Playwright Chromium is installed locally for browser checks.
 - Contrast check results (T01, 2026-12-03): before fixes, light accent on accent-soft 3.98, light success on success-soft 4.18, `--border-strong` input boundaries 1.67 to 2.11 (need 3:1), placeholders 3.73 (light) and 4.45 (dark). After fixes every body, muted, link, badge, button and focus pair is at least 4.5:1 (text) or 3:1 (boundaries) in both themes. Only disabled text on `--surface-muted` stays under 4.5 (4.23 light, 4.03 dark), which WCAG exempts. Destructive button uses `--on-primary` text: 6.54 light, 7.21 dark. Exception to "no hex outside globals.css": `viewport.themeColor` in `src/app/layout.tsx` (browser chrome meta tag cannot read CSS variables).
+- App shell (T05): the design.md 5.1 wireframe shows the page title in the top bar; it is not repeated there because every page already has its H1 in the page header. Marking notifications as read (and any unread styling beyond bold title and a dot on the bell) belongs to T24. Live UI checks can use a throwaway user created with the service role key (`auth.admin.createUser` with `email_confirm: true`) and deleted afterwards; its rows cascade.
 - Cost per active user estimate (T32): (not yet)
 
 ## 9. How to resume in a new AI tool or session
