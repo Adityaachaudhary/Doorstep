@@ -22,7 +22,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={sans.variable} suppressHydrationWarning>
-      <body className="min-h-dvh">
+      {/* Browser extensions (Grammarly, Liner, ...) add attributes to <body> before React loads.
+          This ignores attribute differences on <body> only; its children are still checked. */}
+      <body className="min-h-dvh" suppressHydrationWarning>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <ToastProvider>{children}</ToastProvider>
         </ThemeProvider>

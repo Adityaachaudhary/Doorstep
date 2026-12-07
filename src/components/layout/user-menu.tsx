@@ -42,7 +42,7 @@ export function UserMenu({ name, email }: { name: string | null; email: string |
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => formRef.current?.requestSubmit()}>
           <LogOut className="size-4" strokeWidth={1.5} aria-hidden="true" />
-          Sign out
+          Log out
         </DropdownMenuItem>
       </DropdownMenuContent>
       <form ref={formRef} action={logoutAction} className="hidden" />

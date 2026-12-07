@@ -14,10 +14,18 @@ import {
   loginSchema,
   signupSchema,
   type ForgotInput,
+  resetPasswordSchema,
   type LoginInput,
+  type ResetPasswordInput,
   type SignupInput,
 } from "@/lib/validation/auth";
-import { forgotPasswordAction, googleSignInAction, loginAction, signupAction } from "@/server/actions/auth";
+import {
+  forgotPasswordAction,
+  googleSignInAction,
+  loginAction,
+  signupAction,
+  updatePasswordAction,
+} from "@/server/actions/auth";
 
 function FormError({ message }: { message: string | null }) {
   if (!message) return null;
@@ -28,7 +36,7 @@ function FormError({ message }: { message: string | null }) {
   );
 }
 
-function GoogleButton() {
+function GoogleButton({ next }: { next: string }) {
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   return (
@@ -41,7 +49,7 @@ function GoogleButton() {
         onClick={async () => {
           setPending(true);
           setError(null);
-          const result = await googleSignInAction();
+          const result = await googleSignInAction(next);
           if (result.ok) window.location.assign(result.data.url);
           else {
             setError(result.error.message);
@@ -93,7 +101,7 @@ export function LoginForm({ next }: { next?: string }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <GoogleButton />
+      <GoogleButton next={next ?? "/dashboard"} />
       <Divider />
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <FormError message={formError} />
@@ -176,7 +184,7 @@ export function SignupForm() {
 
   return (
     <div className="flex flex-col gap-5">
-      <GoogleButton />
+      <GoogleButton next="/onboarding" />
       <Divider />
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <FormError message={formError} />
@@ -299,6 +307,62 @@ export function ForgotPasswordForm() {
       <Link href="/login" className="text-body-sm text-primary underline underline-offset-4">
         Back to log in
       </Link>
+    </form>
+  );
+}
+
+export function ResetPasswordForm() {
+  const router = useRouter();
+  const [formError, setFormError] = React.useState<string | null>(null);
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<ResetPasswordInput>({ resolver: zodResolver(resetPasswordSchema) });
+
+  const onSubmit = handleSubmit(async (values) => {
+    setFormError(null);
+    const result = await updatePasswordAction(values);
+    if (result.ok) {
+      router.push(result.data.redirectTo);
+      router.refresh();
+      return;
+    }
+    const fields = result.error.fieldErrors ?? {};
+    for (const [name, messages] of Object.entries(fields)) {
+      if (name === "password" || name === "confirmPassword") setError(name, { message: messages[0] });
+    }
+    setFormError(result.error.message);
+  });
+
+  return (
+    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      <FormError message={formError} />
+      <Field
+        id="password"
+        label="New password"
+        hint="Use at least 8 characters."
+        error={errors.password?.message}
+      >
+        <Input
+          {...fieldProps("password", { hint: "Use at least 8 characters.", error: errors.password?.message })}
+          type="password"
+          autoComplete="new-password"
+          {...register("password")}
+        />
+      </Field>
+      <Field id="confirmPassword" label="Confirm new password" error={errors.confirmPassword?.message}>
+        <Input
+          {...fieldProps("confirmPassword", { error: errors.confirmPassword?.message })}
+          type="password"
+          autoComplete="new-password"
+          {...register("confirmPassword")}
+        />
+      </Field>
+      <Button type="submit" size="lg" loading={isSubmitting}>
+        Save new password
+      </Button>
     </form>
   );
 }

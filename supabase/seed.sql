@@ -82,7 +82,7 @@ on conflict (source, source_job_id) do nothing;
 
 -- Dev helper: give a user a feed of all seeded jobs (scores are illustrative).
 create or replace function public.seed_dev_matches(p_user_id uuid) returns int
-language plpgsql as $$
+language plpgsql set search_path = public as $$
 declare v_count int;
 begin
   insert into public.job_matches (user_id, job_id, score)

@@ -370,6 +370,7 @@ Important rules:
 - Test every policy: a second test user must not read or change the first user's rows (see task T31). `scripts/test-migrations.py` already checks the main cases against an embedded Postgres.
 - Client roles also have **column-level privileges**: users can update only the columns listed in `supabase/migrations/0007_rls.sql` (for example `job_matches.state`, `outreach_messages.subject` and `body`, `direct_applications.tailored_resume`, `cover_letter` and `notes`). `gmail_connections.refresh_token_encrypted` is not selectable by client roles. The `anon` role has no access to any table.
 - `outreach_messages` has a database check: a message cannot be `approved`, `sending` or `sent` without `approved_at`.
+- Hosted Supabase grants new objects in `public` to `anon` and `authenticated` by default. Migration 0010 removes those default privileges, so every new table, view or function starts with no client access: each migration must grant exactly what it needs (and nothing to `anon`). 0010 also pins `search_path` on every function.
 
 ## 6. Storage
 

@@ -8,7 +8,7 @@ import { logger } from "@/lib/logger";
 import { rateLimit } from "@/lib/rate-limit";
 import { safeNextPath } from "@/lib/safe-redirect";
 import { createClient } from "@/lib/supabase/server";
-import { forgotSchema, loginSchema, signupSchema } from "@/lib/validation/auth";
+import { forgotSchema, loginSchema, resetPasswordSchema, signupSchema } from "@/lib/validation/auth";
 
 const NOT_CONFIGURED = fail(
   "FEATURE_DISABLED",
@@ -89,20 +89,63 @@ export async function forgotPasswordAction(input: unknown): Promise<ActionResult
 
   const supabase = await createClient();
   await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-    redirectTo: `${getPublicEnv().NEXT_PUBLIC_APP_URL}/auth/callback?next=/settings`,
+    redirectTo: `${getPublicEnv().NEXT_PUBLIC_APP_URL}/auth/callback?next=/reset-password`,
   });
   // Always succeed so the form does not reveal which emails have accounts.
   return ok(null);
 }
 
-export async function googleSignInAction(): Promise<ActionResult<{ url: string }>> {
+/** Sets a new password for the signed-in user. Reached from the reset link, which signs the user in. */
+export async function updatePasswordAction(input: unknown): Promise<ActionResult<{ redirectTo: string }>> {
   if (!isSupabaseConfigured()) return NOT_CONFIGURED;
+  const parsed = resetPasswordSchema.safeParse(input);
+  if (!parsed.success)
+    return fail("VALIDATION", "Check the highlighted fields.", parsed.error.flatten().fieldErrors);
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return fail("UNAUTHENTICATED", "This reset link has expired. Request a new one.");
+
+  if (!rateLimit(await clientKey("reset", user.id), 5, 60_000).allowed) {
+    return fail("RATE_LIMITED", "Too many attempts. Wait a minute and try again.");
+  }
+
+  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
+  if (error) {
+    logger.warn("auth.password_update_failed", { status: error.status, code: error.code });
+    if (error.code === "same_password") {
+      return fail("VALIDATION", "Choose a password you have not used for this account before.", {
+        password: ["Choose a different password."],
+      });
+    }
+    if (error.code === "weak_password") {
+      return fail("VALIDATION", "Choose a stronger password.", { password: ["Choose a stronger password."] });
+    }
+    return fail("INTERNAL", "We could not update your password. Try again.");
+  }
+  return ok({ redirectTo: "/dashboard" });
+}
+
+/** Starts Google sign-in. `next` is where the user lands afterwards (same-site paths only). */
+export async function googleSignInAction(next?: string): Promise<ActionResult<{ url: string }>> {
+  if (!isSupabaseConfigured()) return NOT_CONFIGURED;
+  if (!rateLimit(await clientKey("google"), 10, 60_000).allowed) {
+    return fail("RATE_LIMITED", "Too many attempts. Wait a minute and try again.");
+  }
+  const target = safeNextPath(next);
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo: `${getPublicEnv().NEXT_PUBLIC_APP_URL}/auth/callback?next=/onboarding` },
+    options: {
+      redirectTo: `${getPublicEnv().NEXT_PUBLIC_APP_URL}/auth/callback?next=${encodeURIComponent(target)}`,
+    },
   });
-  if (error || !data.url) return fail("PROVIDER_FAILED", "Google sign-in is not available right now.");
+  if (error || !data.url) {
+    logger.warn("auth.google_failed", { status: error?.status });
+    return fail("PROVIDER_FAILED", "Google sign-in is not available right now.");
+  }
   return ok({ url: data.url });
 }
 
