@@ -37,7 +37,7 @@ function RecentList({ items, empty }: { items: DashboardData["recentOutreach"]; 
 export default async function DashboardPage() {
   const user = await requireUser();
   const data = await getDashboardData(user.id);
-  const setupDone = data.hasPreferences && data.hasResume;
+  const setupDone = data.onboarding.done;
 
   return (
     <>
@@ -46,13 +46,15 @@ export default async function DashboardPage() {
       {!setupDone ? (
         <Panel className="mb-6">
           <h2 className="text-h3">Finish setting up</h2>
-          <ul className="mt-2 flex flex-col gap-1 text-body-sm">
-            <li>
-              {data.hasPreferences
-                ? "Done: preferences saved."
-                : "Next: tell us the roles and locations you want."}
-            </li>
-            <li>{data.hasResume ? "Done: resume uploaded." : "Next: upload your resume."}</li>
+          <p className="mt-1 text-body-sm text-fg-muted">Still to do:</p>
+          <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-body-sm">
+            {data.onboarding.missing.map((item) => (
+              <li key={item.step}>
+                <Link href={item.href} className="text-primary underline underline-offset-4">
+                  {item.label}
+                </Link>
+              </li>
+            ))}
           </ul>
           <Link href="/onboarding" className={cn(buttonVariants({ size: "md" }), "mt-4")}>
             Continue setup

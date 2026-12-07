@@ -1,4 +1,6 @@
+import type { OnboardingStatus } from "@/lib/onboarding";
 import { createClient } from "@/lib/supabase/server";
+import { getOnboardingData } from "./onboarding";
 
 export const OUTREACH_STATUSES = ["draft", "approved", "sent", "failed"] as const;
 export const APPLICATION_STATUSES = ["preparing", "ready_for_review", "approved", "applied"] as const;
@@ -14,8 +16,7 @@ export interface DashboardData {
     title: string;
     company: string;
   }>;
-  hasResume: boolean;
-  hasPreferences: boolean;
+  onboarding: OnboardingStatus;
   matchCount: number;
 }
 
@@ -26,8 +27,8 @@ const jobOf = (j: JoinedJob) => (Array.isArray(j) ? j[0] : j);
 export async function getDashboardData(userId: string): Promise<DashboardData> {
   const supabase = await createClient();
 
-  const [outreach, applications, recentOutreach, recentApplications, resumes, prefs, matches] =
-    await Promise.all([
+  const [outreach, applications, recentOutreach, recentApplications, onboarding, matches] = await Promise.all(
+    [
       supabase.from("outreach_messages").select("status").limit(1000),
       supabase.from("direct_applications").select("status").limit(1000),
       supabase
@@ -40,14 +41,10 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
         .select("id,status,created_at,job:jobs(title,company_name)")
         .order("created_at", { ascending: false })
         .limit(5),
-      supabase.from("resumes").select("id", { count: "exact", head: true }),
-      supabase
-        .from("candidate_profiles")
-        .select("target_roles,target_locations")
-        .eq("user_id", userId)
-        .maybeSingle(),
+      getOnboardingData(userId),
       supabase.from("job_matches").select("job_id", { count: "exact", head: true }).neq("state", "hidden"),
-    ]);
+    ],
+  );
 
   const tally = <K extends string>(rows: Array<{ status: string }> | null, keys: readonly K[]) => {
     const out = Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>;
@@ -65,15 +62,12 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
       company: jobOf(r.job)?.company_name ?? "",
     }));
 
-  const p = prefs.data as { target_roles: string[]; target_locations: string[] } | null;
-
   return {
     outreachCounts: tally(outreach.data as Array<{ status: string }> | null, OUTREACH_STATUSES),
     applicationCounts: tally(applications.data as Array<{ status: string }> | null, APPLICATION_STATUSES),
     recentOutreach: shape(recentOutreach.data),
     recentApplications: shape(recentApplications.data),
-    hasResume: (resumes.count ?? 0) > 0,
-    hasPreferences: Boolean(p && p.target_roles.length > 0 && p.target_locations.length > 0),
+    onboarding: onboarding.status,
     matchCount: matches.count ?? 0,
   };
 }

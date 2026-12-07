@@ -31,6 +31,7 @@ export default async function ProfilePage() {
         <TabsContent value="preferences">
           <PreferencesForm
             nextHref="/profile"
+            submitLabel="Save preferences"
             defaults={{
               targetRoles: profile?.target_roles ?? [],
               targetLocations: profile?.target_locations ?? [],

@@ -65,3 +65,11 @@ export const AI = {
   defaultTemperature: 0.3,
   jsonTemperature: 0.1,
 } as const;
+
+/** Onboarding step 1 limits (task T07). */
+export const PREFERENCES = {
+  /** Also the TagInput default. */
+  maxTags: 15,
+  maxTagLength: 80,
+  maxWorkAuthorizationLength: 120,
+} as const;

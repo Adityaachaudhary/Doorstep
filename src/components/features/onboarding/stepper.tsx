@@ -38,6 +38,7 @@ export function Stepper({ current, completed }: { current: number; completed: nu
                 {done ? <Check className="size-3.5" strokeWidth={3} aria-hidden="true" /> : step.id}
               </span>
               {step.label}
+              {done ? <span className="sr-only">, done</span> : null}
             </Link>
           </li>
         );

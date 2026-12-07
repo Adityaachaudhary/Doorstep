@@ -5,10 +5,9 @@ import { ONBOARDING_STEPS, Stepper } from "@/components/features/onboarding/step
 import { PlannedScreen } from "@/components/features/planned-screen";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
-import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { requireUser } from "@/server/services/auth";
-import type { CandidateProfile } from "@/types/domain";
+import { getOnboardingData } from "@/server/services/onboarding";
 
 export const metadata: Metadata = { title: "Set up your profile" };
 
@@ -38,19 +37,12 @@ const STEP_COPY: Record<number, { title: string; taskId: string; description: st
 export default async function OnboardingPage({ searchParams }: { searchParams: Promise<{ step?: string }> }) {
   const user = await requireUser();
   const { step: stepParam } = await searchParams;
-  const parsed = Number.parseInt(stepParam ?? "1", 10);
-  const step = parsed >= 1 && parsed <= ONBOARDING_STEPS.length ? parsed : 1;
+  const { profile, status } = await getOnboardingData(user.id);
 
-  const supabase = await createClient();
-  const [{ data }, resumes] = await Promise.all([
-    supabase.from("candidate_profiles").select("*").eq("user_id", user.id).maybeSingle(),
-    supabase.from("resumes").select("id", { count: "exact", head: true }),
-  ]);
-  const profile = data as CandidateProfile | null;
-
-  const completed: number[] = [];
-  if (profile && profile.target_roles.length > 0 && profile.target_locations.length > 0) completed.push(1);
-  if ((resumes.count ?? 0) > 0) completed.push(2);
+  // Without a step in the URL, resume where the user left off (PRD 7.1: steps can be resumed later).
+  const parsed = Number.parseInt(stepParam ?? "", 10);
+  const step =
+    parsed >= 1 && parsed <= ONBOARDING_STEPS.length ? parsed : (status.nextStep ?? ONBOARDING_STEPS.length);
 
   const copy = STEP_COPY[step];
 
@@ -60,7 +52,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
         title="Set up your profile"
         description="Each step saves as you go. You can come back later."
       />
-      <Stepper current={step} completed={completed} />
+      <Stepper current={step} completed={status.completed} />
       {step === 1 ? (
         <PreferencesForm
           defaults={{

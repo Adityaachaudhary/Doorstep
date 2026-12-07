@@ -10,6 +10,7 @@ import { Field, fieldProps } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
 import { TagInput } from "@/components/ui/tag-input";
 import { useToast } from "@/components/ui/toast";
+import { PREFERENCES } from "@/config/constants";
 import { humanize } from "@/lib/utils";
 import { preferencesSchema, type PreferencesInput } from "@/lib/validation/preferences";
 import { savePreferencesAction } from "@/server/actions/profile";
@@ -24,12 +25,36 @@ const ROLE_SUGGESTIONS = [
 ];
 const LOCATION_SUGGESTIONS = ["Remote", "India", "United States", "Bengaluru", "Hyderabad", "Delhi"];
 
+/** A list field can fail as a whole (too few tags) or per item (one tag too long). Show whichever applies. */
+function listError(error: unknown): string | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const whole = (error as { message?: unknown }).message;
+  if (typeof whole === "string") return whole;
+  for (const item of Object.values(error)) {
+    const message = (item as { message?: unknown } | undefined)?.message;
+    if (typeof message === "string") return message;
+  }
+  return undefined;
+}
+
+const HINTS = {
+  targetRoles: "Press Enter to add each role.",
+  targetLocations: 'Press Enter to add each location. Include "Remote" if you want remote jobs.',
+  workModes: "Leave all unchecked to see every work mode.",
+  jobTypes: "Leave all unchecked to see every job type.",
+  workAuthorization:
+    "For example, F-1 OPT, citizen, or needs sponsorship. Share it only if you want it considered. Clear the field to remove it.",
+} as const;
+
 export function PreferencesForm({
   defaults,
   nextHref = "/onboarding?step=2",
+  submitLabel = "Save and continue",
 }: {
   defaults: Partial<PreferencesInput>;
+  /** Where to go after saving. */
   nextHref?: string;
+  submitLabel?: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -47,7 +72,8 @@ export function PreferencesForm({
       targetLocations: defaults.targetLocations ?? [],
       workModes: defaults.workModes ?? [],
       jobTypes: defaults.jobTypes ?? [],
-      experienceLevel: defaults.experienceLevel,
+      // "" selects the "Select one" placeholder; the schema rejects it with a clear message.
+      experienceLevel: defaults.experienceLevel ?? "",
       workAuthorization: defaults.workAuthorization ?? "",
     },
   });
@@ -58,6 +84,7 @@ export function PreferencesForm({
     if (result.ok) {
       toast("Preferences saved");
       router.push(nextHref);
+      router.refresh();
       return;
     }
     const fields = result.error.fieldErrors ?? {};
@@ -78,8 +105,8 @@ export function PreferencesForm({
       <Field
         id="targetRoles"
         label="Roles you want"
-        hint="Press Enter to add each role."
-        error={errors.targetRoles?.message as string | undefined}
+        hint={HINTS.targetRoles}
+        error={listError(errors.targetRoles)}
       >
         <Controller
           control={control}
@@ -87,11 +114,12 @@ export function PreferencesForm({
           render={({ field }) => (
             <TagInput
               {...fieldProps("targetRoles", {
-                hint: "Press Enter to add each role.",
-                error: errors.targetRoles?.message as string | undefined,
+                hint: HINTS.targetRoles,
+                error: listError(errors.targetRoles),
               })}
               value={field.value}
               onChange={field.onChange}
+              maxTags={PREFERENCES.maxTags}
               suggestions={ROLE_SUGGESTIONS}
               placeholder="For example, Product Analyst"
             />
@@ -102,8 +130,8 @@ export function PreferencesForm({
       <Field
         id="targetLocations"
         label="Locations"
-        hint='Include "Remote" if you want remote jobs.'
-        error={errors.targetLocations?.message as string | undefined}
+        hint={HINTS.targetLocations}
+        error={listError(errors.targetLocations)}
       >
         <Controller
           control={control}
@@ -111,11 +139,12 @@ export function PreferencesForm({
           render={({ field }) => (
             <TagInput
               {...fieldProps("targetLocations", {
-                hint: 'Include "Remote" if you want remote jobs.',
-                error: errors.targetLocations?.message as string | undefined,
+                hint: HINTS.targetLocations,
+                error: listError(errors.targetLocations),
               })}
               value={field.value}
               onChange={field.onChange}
+              maxTags={PREFERENCES.maxTags}
               suggestions={LOCATION_SUGGESTIONS}
               placeholder="For example, Bengaluru"
             />
@@ -123,8 +152,10 @@ export function PreferencesForm({
         />
       </Field>
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-body-sm font-semibold">Work mode</legend>
+      <fieldset className="flex flex-col gap-2" aria-describedby="workModes-hint">
+        <legend className="mb-1 text-body-sm font-semibold">
+          Work mode <span className="font-normal text-fg-muted">(optional)</span>
+        </legend>
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           <Controller
             control={control}
@@ -148,10 +179,15 @@ export function PreferencesForm({
             )}
           />
         </div>
+        <p id="workModes-hint" className="text-body-sm text-fg-muted">
+          {HINTS.workModes}
+        </p>
       </fieldset>
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-body-sm font-semibold">Job type</legend>
+      <fieldset className="flex flex-col gap-2" aria-describedby="jobTypes-hint">
+        <legend className="mb-1 text-body-sm font-semibold">
+          Job type <span className="font-normal text-fg-muted">(optional)</span>
+        </legend>
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           <Controller
             control={control}
@@ -175,15 +211,15 @@ export function PreferencesForm({
             )}
           />
         </div>
+        <p id="jobTypes-hint" className="text-body-sm text-fg-muted">
+          {HINTS.jobTypes}
+        </p>
       </fieldset>
 
-      <Field
-        id="experienceLevel"
-        label="Experience level"
-        error={errors.experienceLevel?.message ? "Choose your experience level." : undefined}
-      >
+      <Field id="experienceLevel" label="Experience level" error={errors.experienceLevel?.message}>
         <Select
-          {...fieldProps("experienceLevel", { error: errors.experienceLevel?.message ? "x" : undefined })}
+          {...fieldProps("experienceLevel", { error: errors.experienceLevel?.message })}
+          // Also rendered on the server, so the saved value shows before the form hydrates.
           defaultValue={defaults.experienceLevel ?? ""}
           {...register("experienceLevel")}
         >
@@ -202,14 +238,24 @@ export function PreferencesForm({
         id="workAuthorization"
         label="Work authorization"
         optional
-        hint="For example, F-1 OPT, citizen, or needs sponsorship. Share only if you want us to consider it. You can clear it any time."
+        hint={HINTS.workAuthorization}
+        error={errors.workAuthorization?.message}
       >
-        <Input {...fieldProps("workAuthorization", { hint: "x" })} {...register("workAuthorization")} />
+        <Input
+          {...fieldProps("workAuthorization", {
+            hint: HINTS.workAuthorization,
+            error: errors.workAuthorization?.message,
+          })}
+          maxLength={PREFERENCES.maxWorkAuthorizationLength}
+          autoComplete="off"
+          defaultValue={defaults.workAuthorization ?? ""}
+          {...register("workAuthorization")}
+        />
       </Field>
 
       <div>
         <Button type="submit" size="lg" loading={isSubmitting}>
-          Save and continue
+          {submitLabel}
         </Button>
       </div>
     </form>

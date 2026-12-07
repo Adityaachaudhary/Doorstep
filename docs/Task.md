@@ -22,7 +22,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T04 | Done | 2026-12-04: checked live against the hosted project (18 checks). Added the set-new-password page, `token_hash` email links (work on any device) and `emailVerified` on the session user. Google sign-in code is ready; the provider is off until the founder adds the Google OAuth client |
 | T05 | Done | 2026-12-07: bell lists the latest notifications from the `notifications` table (marking read is T24), mobile nav uses the Drawer primitive, skip link, logo in the top bar below `lg`; checked live at 1280 and 360 px in both themes |
 | T06 | Done | 2026-12-07: retry and timeout helpers, budgets in `constants.ts`, `prompts/` building blocks (versioned prompts, untrusted-data blocks, honesty rule), usage logging fixed, 17 new tests. A live call against Groq waits for `GROQ_API_KEY` and `GROQ_MODEL` |
-| T07 | Built | Preferences form and action. Verify against a real project |
+| T07 | Done | 2026-12-07: checked live; onboarding resumes at the next unfinished step; one status function feeds the stepper and the dashboard checklist; tags deduplicated; saved values render before hydration |
 | T08 to T11 | Stub | Planned screens, `lib/documents` stubs, LinkedIn provider interface (disabled) and URL validation exist |
 | T12 | Stub | `JobSource` types, normalization helpers, registry and a mock source exist. Real adapters need the founder's choice and terms review |
 | T13 to T15 | Stub | Edge Function stubs; the matching logic (`search-profile`, `score`, `categorize`) is built and tested; database functions are done |
@@ -94,7 +94,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Acceptance: unit tests for validation failure, retry, timeout; no Groq import outside `groq.ts`.
 - Out of scope: feature prompts.
 
-### [ ] T07. Onboarding step 1: preferences (S)
+### [x] T07. Onboarding step 1: preferences (S)
 - Depends on: T05
 - Follow: `PRD.md` 7.1, `appflow.md` 4
 - Deliverables: preferences form (roles, locations, work modes, job types, experience level, optional work authorization with an "optional" label and short explanation), saved to `candidate_profiles`, resumable onboarding with progress indicator and dashboard checklist data.
