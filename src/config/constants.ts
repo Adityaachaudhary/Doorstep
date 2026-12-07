@@ -54,3 +54,14 @@ export const NOTIFICATIONS = {
   /** Most recent notifications shown in the top bar bell. */
   bellLimit: 10,
 } as const;
+
+/** LLM call budgets (docs/rules.md section 8). */
+export const AI = {
+  timeoutMs: 45_000,
+  /** Total tries for HTTP 429 and 5xx responses. Timeouts are not retried, to keep latency bounded. */
+  maxTries: 3,
+  backoffBaseMs: 500,
+  defaultMaxTokens: 2000,
+  defaultTemperature: 0.3,
+  jsonTemperature: 0.1,
+} as const;

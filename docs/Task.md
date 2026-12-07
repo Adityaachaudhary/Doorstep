@@ -21,7 +21,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T03 | Done | Migrations 0001 to 0010, RLS, column privileges, functions, seed. Applied to the hosted Supabase project on 2026-12-04 and checked there with two test users (see `Memory.md`). Types are hand-written in `src/types/domain.ts` |
 | T04 | Done | 2026-12-04: checked live against the hosted project (18 checks). Added the set-new-password page, `token_hash` email links (work on any device) and `emailVerified` on the session user. Google sign-in code is ready; the provider is off until the founder adds the Google OAuth client |
 | T05 | Done | 2026-12-07: bell lists the latest notifications from the `notifications` table (marking read is T24), mobile nav uses the Drawer primitive, skip link, logo in the top bar below `lg`; checked live at 1280 and 360 px in both themes |
-| T06 | Built | `LLMProvider`, Groq adapter, mock, JSON validation with one repair retry, tested. Not run against Groq |
+| T06 | Done | 2026-12-07: retry and timeout helpers, budgets in `constants.ts`, `prompts/` building blocks (versioned prompts, untrusted-data blocks, honesty rule), usage logging fixed, 17 new tests. A live call against Groq waits for `GROQ_API_KEY` and `GROQ_MODEL` |
 | T07 | Built | Preferences form and action. Verify against a real project |
 | T08 to T11 | Stub | Planned screens, `lib/documents` stubs, LinkedIn provider interface (disabled) and URL validation exist |
 | T12 | Stub | `JobSource` types, normalization helpers, registry and a mock source exist. Real adapters need the founder's choice and terms review |
@@ -87,7 +87,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 
 ## Phase 2: Profile and documents
 
-### [ ] T06. AI provider wrapper (M)
+### [x] T06. AI provider wrapper (M)
 - Depends on: T03
 - Follow: `rules.md` section 8, `Architecture.md` section 7
 - Deliverables: `LLMProvider` interface; Groq implementation (model from `GROQ_MODEL`); `generateJson` with Zod validation, one repair retry, timeout and backoff; prompt folder structure; token and latency logging without content; a mock provider for tests.

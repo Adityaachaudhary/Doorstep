@@ -1,5 +1,6 @@
 import type { ZodType } from "zod";
 import { AppError } from "@/lib/errors";
+import { logger } from "@/lib/logger";
 
 /**
  * All model calls go through this interface (docs/rules.md section 8).
@@ -15,6 +16,8 @@ export interface GenerateTextInput {
   prompt: string;
   maxTokens?: number;
   temperature?: number;
+  /** Prompt id and version for usage logs, for example "resume.structure@v1". Never content. */
+  purpose?: string;
 }
 
 export interface GenerateJsonInput<T> {
@@ -22,7 +25,10 @@ export interface GenerateJsonInput<T> {
   prompt: string;
   schema: ZodType<T>;
   maxTokens?: number;
+  purpose?: string;
 }
+
+export const AI_FAILED_MESSAGE = "The AI response could not be used. Try again in a moment.";
 
 /**
  * Shared JSON generation with validation and ONE repair retry.
@@ -31,7 +37,6 @@ export interface GenerateJsonInput<T> {
 export async function generateValidatedJson<T>(
   input: GenerateJsonInput<T>,
   complete: (system: string, prompt: string) => Promise<string>,
-  onUsage?: (info: { attempts: number }) => void,
 ): Promise<T> {
   const parse = (raw: string): { ok: true; data: T } | { ok: false; reason: string } => {
     let json: unknown;
@@ -44,13 +49,14 @@ export async function generateValidatedJson<T>(
     if (result.success) return { ok: true, data: result.data };
     return {
       ok: false,
+      // Sent back to the model in the repair prompt only; never logged.
       reason: result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
     };
   };
 
   const first = parse(await complete(input.system, input.prompt));
   if (first.ok) {
-    onUsage?.({ attempts: 1 });
+    logger.info("ai.json", { purpose: input.purpose, attempts: 1, valid: true });
     return first.data;
   }
 
@@ -58,10 +64,10 @@ export async function generateValidatedJson<T>(
     `${input.prompt}\n\nYour previous answer was rejected: ${first.reason}\n` +
     "Return only corrected JSON that matches the required shape. No commentary.";
   const second = parse(await complete(input.system, repairPrompt));
-  onUsage?.({ attempts: 2 });
+  logger.info("ai.json", { purpose: input.purpose, attempts: 2, valid: second.ok });
   if (second.ok) return second.data;
 
-  throw new AppError("AI_FAILED", "The AI response could not be used. Please try again.");
+  throw new AppError("AI_FAILED", AI_FAILED_MESSAGE);
 }
 
 export function stripCodeFence(text: string): string {

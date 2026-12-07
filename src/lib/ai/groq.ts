@@ -1,83 +1,151 @@
+import "server-only";
 import Groq from "groq-sdk";
-import { requireEnv } from "@/config/env";
+import { AI } from "@/config/constants";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import {
+  AI_FAILED_MESSAGE,
   generateValidatedJson,
   type GenerateJsonInput,
   type GenerateTextInput,
   type LLMProvider,
 } from "./provider";
+import { httpStatusOf, isRetryableHttpError, TimeoutError, withRetry, withTimeout } from "./retry";
 
-const TIMEOUT_MS = 45_000;
-const MAX_TRIES = 3;
-
-function isRetryable(error: unknown): boolean {
-  const status = (error as { status?: number } | null)?.status;
-  return status === 429 || (typeof status === "number" && status >= 500);
+export interface ChatRequest {
+  model: string;
+  messages: Array<{ role: "system" | "user"; content: string }>;
+  max_tokens: number;
+  temperature: number;
+  response_format?: { type: "json_object" };
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+export interface ChatResponse {
+  choices: Array<{ message?: { content?: string | null } }>;
+  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | null;
+}
+
+/** The one SDK call this adapter makes. Tests pass a fake to exercise retries and timeouts. */
+export type ChatCompletionFn = (
+  body: ChatRequest,
+  options: { signal: AbortSignal; timeout: number },
+) => Promise<ChatResponse>;
+
+interface CompleteInput {
+  system: string;
+  prompt: string;
+  maxTokens?: number;
+  temperature?: number;
+  json?: boolean;
+  purpose?: string;
+}
 
 /** The only file allowed to import groq-sdk (enforced by ESLint). */
 export class GroqProvider implements LLMProvider {
-  private readonly client: Groq;
+  private readonly create: ChatCompletionFn;
   private readonly model: string;
+  private readonly wait?: (ms: number) => Promise<void>;
+  private readonly timeoutMs: number;
 
-  constructor(opts?: { apiKey?: string; model?: string }) {
-    this.client = new Groq({ apiKey: opts?.apiKey ?? requireEnv("GROQ_API_KEY"), maxRetries: 0 });
-    this.model = opts?.model ?? requireEnv("GROQ_MODEL");
-  }
-
-  private async complete(input: {
-    system: string;
-    prompt: string;
-    maxTokens?: number;
-    temperature?: number;
-    json?: boolean;
-  }): Promise<string> {
-    const started = Date.now();
-    for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
-      try {
-        const response = await this.client.chat.completions.create(
-          {
-            model: this.model,
-            messages: [
-              { role: "system", content: input.system },
-              { role: "user", content: input.prompt },
-            ],
-            max_tokens: input.maxTokens ?? 2000,
-            temperature: input.temperature ?? 0.3,
-            ...(input.json ? { response_format: { type: "json_object" as const } } : {}),
-          },
-          { timeout: TIMEOUT_MS },
-        );
-        // Log usage and latency only, never content.
-        logger.info("ai.completion", {
-          model: this.model,
-          ms: Date.now() - started,
-          totalTokens: response.usage?.total_tokens,
-        });
-        return response.choices[0]?.message?.content ?? "";
-      } catch (error) {
-        if (attempt < MAX_TRIES && isRetryable(error)) {
-          await sleep(500 * 2 ** (attempt - 1));
-          continue;
-        }
-        logger.error("ai.failed", { attempt, status: (error as { status?: number } | null)?.status });
-        throw new AppError("AI_FAILED", "The AI service is not responding. Please try again.", error);
-      }
+  constructor(opts: {
+    model: string;
+    apiKey?: string;
+    create?: ChatCompletionFn;
+    wait?: (ms: number) => Promise<void>;
+    timeoutMs?: number;
+  }) {
+    if (opts.create) {
+      this.create = opts.create;
+    } else {
+      // The SDK's own retries are off so this class controls retries, backoff and logging.
+      const client = new Groq({ apiKey: opts.apiKey, maxRetries: 0 });
+      this.create = (body, options) =>
+        client.chat.completions.create({ ...body, stream: false }, options) as Promise<ChatResponse>;
     }
-    throw new AppError("AI_FAILED", "The AI service is not responding. Please try again.");
+    this.model = opts.model;
+    this.wait = opts.wait;
+    this.timeoutMs = opts.timeoutMs ?? AI.timeoutMs;
   }
 
-  generateText(input: GenerateTextInput): Promise<string> {
-    return this.complete(input);
+  private async complete(input: CompleteInput): Promise<string> {
+    const body: ChatRequest = {
+      model: this.model,
+      messages: [
+        { role: "system", content: input.system },
+        { role: "user", content: input.prompt },
+      ],
+      max_tokens: input.maxTokens ?? AI.defaultMaxTokens,
+      temperature: input.temperature ?? AI.defaultTemperature,
+      ...(input.json ? { response_format: { type: "json_object" as const } } : {}),
+    };
+
+    let attempts = 0;
+    const started = Date.now();
+    try {
+      const response = await withRetry(
+        (attempt) => {
+          attempts = attempt;
+          return withTimeout(this.timeoutMs, (signal) =>
+            this.create(body, { signal, timeout: this.timeoutMs }),
+          );
+        },
+        {
+          maxTries: AI.maxTries,
+          baseDelayMs: AI.backoffBaseMs,
+          isRetryable: isRetryableHttpError,
+          wait: this.wait,
+        },
+      );
+      // Usage and latency only, never content. Field names avoid "token": the logger redacts those keys.
+      logger.info("ai.completion", {
+        purpose: input.purpose,
+        model: this.model,
+        attempts,
+        ms: Date.now() - started,
+        usagePrompt: response.usage?.prompt_tokens,
+        usageCompletion: response.usage?.completion_tokens,
+        usageTotal: response.usage?.total_tokens,
+      });
+      return response.choices[0]?.message?.content ?? "";
+    } catch (error) {
+      const timedOut = error instanceof TimeoutError;
+      logger.error("ai.failed", {
+        purpose: input.purpose,
+        model: this.model,
+        attempts,
+        ms: Date.now() - started,
+        reason: timedOut ? "timeout" : "http",
+        status: httpStatusOf(error),
+      });
+      throw new AppError(
+        "AI_FAILED",
+        timedOut
+          ? "The AI service took too long to respond. Try again in a moment."
+          : "The AI service is not responding. Try again in a moment.",
+        error,
+      );
+    }
+  }
+
+  async generateText(input: GenerateTextInput): Promise<string> {
+    const text = (await this.complete(input)).trim();
+    if (!text) {
+      logger.error("ai.failed", { purpose: input.purpose, model: this.model, reason: "empty" });
+      throw new AppError("AI_FAILED", AI_FAILED_MESSAGE);
+    }
+    return text;
   }
 
   generateJson<T>(input: GenerateJsonInput<T>): Promise<T> {
     return generateValidatedJson(input, (system, prompt) =>
-      this.complete({ system, prompt, maxTokens: input.maxTokens, temperature: 0.1, json: true }),
+      this.complete({
+        system,
+        prompt,
+        maxTokens: input.maxTokens,
+        temperature: AI.jsonTemperature,
+        json: true,
+        purpose: input.purpose,
+      }),
     );
   }
 }

@@ -1,3 +1,4 @@
+import "server-only";
 import { getServerEnv } from "@/config/env";
 import { AppError } from "@/lib/errors";
 import { GroqProvider } from "./groq";
@@ -12,4 +13,4 @@ export function getLLM(): LLMProvider {
   return new GroqProvider({ apiKey: env.GROQ_API_KEY, model: env.GROQ_MODEL });
 }
 
-export type { LLMProvider } from "./provider";
+export type { GenerateJsonInput, GenerateTextInput, LLMProvider } from "./provider";
