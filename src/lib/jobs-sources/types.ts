@@ -10,6 +10,7 @@ export interface NormalizedJob {
   companyName: string;
   companyDomain?: string;
   location?: string;
+  /** ISO 3166-1 alpha-2 code when the source gives one. */
   country?: string;
   workMode?: WorkMode;
   jobType?: JobType;
@@ -31,6 +32,10 @@ export interface JobSearchQuery {
 export interface JobPage {
   jobs: NormalizedJob[];
   nextCursor?: string;
+  /** Requests in this page that failed and were skipped (for example a removed company board). */
+  errors?: number;
+  /** Short reasons for those failures, such as "board stripe: http_404". Never response bodies. */
+  errorSummary?: string[];
 }
 
 export interface JobSource {

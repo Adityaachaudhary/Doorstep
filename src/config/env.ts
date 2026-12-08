@@ -26,6 +26,14 @@ const serverSchema = z.object({
   EMAIL_FINDER_API_KEY: z.string().optional(),
   JOB_SOURCES_ENABLED: z.string().default("mock"),
   SCRAPER_SOURCES_ENABLED: z.string().default(""),
+  /** Adzuna job search API (T12). Free keys are for evaluation; a paid product needs Adzuna's licence. */
+  ADZUNA_APP_ID: z.string().min(1).optional(),
+  ADZUNA_APP_KEY: z.string().min(1).optional(),
+  /** Adzuna country site, for example "in", "gb" or "us". */
+  ADZUNA_COUNTRY: z
+    .string()
+    .regex(/^[a-z]{2}$/)
+    .default("in"),
   LINKEDIN_PROFILE_FETCH: z.enum(["disabled", "provider", "worker"]).default("disabled"),
   LINKEDIN_PROVIDER_API_KEY: z.string().optional(),
 });

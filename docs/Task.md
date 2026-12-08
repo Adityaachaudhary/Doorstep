@@ -27,7 +27,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T09 | Done | 2026-12-08: PDF and DOCX text extraction (`unpdf`, `mammoth`), AI structuring with honesty flags (built and unit tested with the mock; live Groq check deferred, D-033), paste path, structured resume editor with confirm. Migration 0011: applications keep a resume copy (D-032) |
 | T10 | Done | 2026-12-08: URL input through the gated provider (disabled, explained, falls back), profile PDF, data export (ZIP or CSV, read by code, no AI) and paste; LinkedIn editor; merge with conflict answers (onboarding step 4); `search_profile` saved on confirm and regenerated on every later change. Migration 0012 (`profile_choices`) |
 | T11 | Done | 2026-12-09: deterministic ATS score (contact, sections, length, formatting, keywords against target roles or a job from the feed), optional AI suggestions, report under Profile > ATS check, monthly plan limit enforced in the database (migration 0013 `consume_usage`) |
-| T12 | Stub | `JobSource` types, normalization helpers, registry and a mock source exist. Real adapters need the founder's choice and terms review |
+| T12 | Done | 2026-12-09: Greenhouse and Lever public job-board adapters (14 company boards in `src/config/job-boards.ts`), Adzuna search adapter (off until keys are set), shared HTTP helper (timeout, retries on 429 and 5xx, honest user agent), cross-source dedupe, recorded fixtures. Source terms in `Memory.md` (D-035). Schema and RLS were already built in T03 |
 | T13 to T15 | Stub | Edge Function stubs; the matching logic (`search-profile`, `score`, `categorize`) is built and tested; database functions are done |
 | T16 | Built | Feed with tabs, filters (server-rendered GET form), URL state, pagination (offset for now; upgrade to keyset in this task), save and hide |
 | T17 | Built | Job detail; its buttons call stub actions |
@@ -134,7 +134,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 
 ## Phase 3: Jobs and categories
 
-### [ ] T12. Jobs schema, source framework and first sources (L)
+### [x] T12. Jobs schema, source framework and first sources (L)
 - Depends on: T03
 - Follow: `DATABASE.md` 3.3, `Architecture.md` 5.3 and 7
 - Deliverables: migrations for `companies`, `contacts`, `jobs`, `job_matches`, `job_search_runs`, `job_sync_runs` with RLS and indexes; `JobSource` interface and registry reading `JOB_SOURCES_ENABLED`; normalization helpers; dedupe hash; first two adapters (founder chooses after reading terms; one public ATS endpoint type and one aggregator API are suggested); adapter unit tests with recorded fixtures.

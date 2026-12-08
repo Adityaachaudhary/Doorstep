@@ -93,6 +93,24 @@ export const RESUME_PARSING = {
   structureMaxTokens: 4000,
 } as const;
 
+/** Job source adapters (task T12, docs/rules.md sections 7 and 17). */
+export const JOB_SOURCES = {
+  /** Per HTTP request. */
+  timeoutMs: 20_000,
+  /** Tries per request, counting the first; only 429 and 5xx are retried. */
+  maxTries: 3,
+  retryBaseDelayMs: 2_000,
+  /** Pause the caller (sync or search) keeps between two requests to the same source. */
+  politeDelayMs: 1_000,
+  /** Lever returns at most this many postings per request; we page through the rest. */
+  leverPageSize: 100,
+  /** Adzuna results per request and the most pages read for one query. */
+  adzunaPageSize: 50,
+  adzunaMaxPages: 3,
+  /** Stored description length; longer postings are cut. */
+  maxDescriptionChars: 20_000,
+} as const;
+
 /** ATS resume check (task T11). */
 export const ATS = {
   /** Checks a user may start per minute (rules.md: ATS checks are rate limited). */

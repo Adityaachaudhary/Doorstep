@@ -1,0 +1,31 @@
+{
+  "__note": "Hand-written in the documented Adzuna search response shape (developer.adzuna.com/docs/search); no live key was used. Companies and jobs are fictional.",
+  "count": 2,
+  "mean": 1200000,
+  "results": [
+    {
+      "id": "4123456789",
+      "title": "<strong>Data</strong> <strong>Analyst</strong> - Remote",
+      "description": "We need a <strong>data analyst</strong> who writes SQL and builds dashboards in Power BI &amp; Excel...",
+      "created": "2026-12-05T08:30:00Z",
+      "redirect_url": "https://www.adzuna.in/land/ad/4123456789?se=abc&v=def",
+      "company": { "display_name": "Fabrikam Foods", "__CLASS__": "Adzuna::API::Response::Company" },
+      "location": { "display_name": "Bengaluru, Karnataka", "area": ["India", "Karnataka", "Bengaluru"] },
+      "contract_time": "full_time",
+      "contract_type": "permanent",
+      "salary_min": 900000,
+      "salary_max": 1500000,
+      "__CLASS__": "Adzuna::API::Response::Job"
+    },
+    {
+      "id": 4123456790,
+      "title": "Junior Business Analyst (Contract)",
+      "description": "Six month contract supporting the finance team.",
+      "created": "2026-12-03T10:00:00Z",
+      "redirect_url": "http://www.adzuna.in/land/ad/4123456790",
+      "company": { "display_name": "Contoso Traders" },
+      "location": { "display_name": "Pune, Maharashtra", "area": ["India", "Maharashtra", "Pune"] },
+      "contract_type": "contract"
+    }
+  ]
+}
