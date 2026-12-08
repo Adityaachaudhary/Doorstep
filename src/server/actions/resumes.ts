@@ -1,0 +1,74 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { isSupabaseConfigured } from "@/config/env";
+import { fail, ok, toFailure, type ActionResult } from "@/lib/errors";
+import { logger } from "@/lib/logger";
+import { getCurrentUser } from "@/server/services/auth";
+import {
+  createResumeDownloadUrl,
+  deleteResume,
+  uploadResume,
+  type ResumeSummary,
+} from "@/server/services/resumes";
+
+const resumeIdSchema = z.string().uuid();
+
+function refresh() {
+  revalidatePath("/onboarding");
+  revalidatePath("/profile");
+  revalidatePath("/dashboard");
+}
+
+async function signedInUserId(): Promise<string | null> {
+  if (!isSupabaseConfigured()) return null;
+  return (await getCurrentUser())?.id ?? null;
+}
+
+/**
+ * Onboarding step 2 and Profile > Resume (task T08). The file arrives as multipart form data.
+ * A successful upload replaces the user's previous resume (D-031).
+ */
+export async function uploadResumeAction(formData: FormData): Promise<ActionResult<ResumeSummary>> {
+  try {
+    const userId = await signedInUserId();
+    if (!userId) return fail("UNAUTHENTICATED", "Sign in to continue.");
+    const file = formData.get("resume");
+    if (!(file instanceof File) || file.size === 0) {
+      return fail("VALIDATION", "Choose your resume file.", { resume: ["Choose your resume file."] });
+    }
+    const resume = await uploadResume(userId, file);
+    refresh();
+    return ok(resume);
+  } catch (error) {
+    return toFailure(error, (e) => logger.error("resumes.upload_error", { e: e as Error }));
+  }
+}
+
+export async function deleteResumeAction(resumeId: unknown): Promise<ActionResult<null>> {
+  try {
+    const userId = await signedInUserId();
+    if (!userId) return fail("UNAUTHENTICATED", "Sign in to continue.");
+    const id = resumeIdSchema.safeParse(resumeId);
+    if (!id.success) return fail("VALIDATION", "This resume no longer exists.");
+    await deleteResume(userId, id.data);
+    refresh();
+    return ok(null);
+  } catch (error) {
+    return toFailure(error, (e) => logger.error("resumes.delete_error", { e: e as Error }));
+  }
+}
+
+/** Returns a signed link valid for a minute; the browser opens it straight away. */
+export async function getResumeDownloadUrlAction(resumeId: unknown): Promise<ActionResult<{ url: string }>> {
+  try {
+    const userId = await signedInUserId();
+    if (!userId) return fail("UNAUTHENTICATED", "Sign in to continue.");
+    const id = resumeIdSchema.safeParse(resumeId);
+    if (!id.success) return fail("VALIDATION", "This resume no longer exists.");
+    return ok({ url: await createResumeDownloadUrl(userId, id.data) });
+  } catch (error) {
+    return toFailure(error, (e) => logger.error("resumes.download_error", { e: e as Error }));
+  }
+}

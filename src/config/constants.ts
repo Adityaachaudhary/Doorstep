@@ -73,3 +73,12 @@ export const PREFERENCES = {
   maxTagLength: 80,
   maxWorkAuthorizationLength: 120,
 } as const;
+
+/** Resume storage (task T08). V1 keeps one resume: a new upload replaces the old one (D-031). */
+export const RESUMES = {
+  /** Upper bound for listing; normally there is one row, more only if removing an old one failed. */
+  listLimit: 5,
+  /** Signed download links are short-lived (docs/rules.md section 10). */
+  signedUrlSeconds: 60,
+  maxFileNameLength: 100,
+} as const;

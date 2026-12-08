@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PlannedScreen } from "@/components/features/planned-screen";
 import { PreferencesForm } from "@/components/features/onboarding/preferences-form";
+import { ResumeSection } from "@/components/features/resume/resume-section";
 import { PageHeader } from "@/components/ui/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { createClient } from "@/lib/supabase/server";
@@ -43,11 +44,7 @@ export default async function ProfilePage() {
           />
         </TabsContent>
         <TabsContent value="resume">
-          <PlannedScreen
-            title="Your resume"
-            taskId="T08 and T09"
-            description="Upload, parse and edit your resume."
-          />
+          <ResumeSection userId={user.id} />
         </TabsContent>
         <TabsContent value="linkedin">
           <PlannedScreen

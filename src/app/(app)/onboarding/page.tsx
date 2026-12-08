@@ -3,6 +3,7 @@ import Link from "next/link";
 import { PreferencesForm } from "@/components/features/onboarding/preferences-form";
 import { ONBOARDING_STEPS, Stepper } from "@/components/features/onboarding/stepper";
 import { PlannedScreen } from "@/components/features/planned-screen";
+import { ResumeSection } from "@/components/features/resume/resume-section";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { cn } from "@/lib/utils";
@@ -12,11 +13,6 @@ import { getOnboardingData } from "@/server/services/onboarding";
 export const metadata: Metadata = { title: "Set up your profile" };
 
 const STEP_COPY: Record<number, { title: string; taskId: string; description: string }> = {
-  2: {
-    title: "Upload your resume",
-    taskId: "T08 and T09",
-    description: "Upload a PDF or DOCX resume, then check the sections Doorstep found.",
-  },
   3: {
     title: "Add your LinkedIn profile",
     taskId: "T10",
@@ -64,6 +60,25 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
             workAuthorization: profile?.work_authorization ?? "",
           }}
         />
+      ) : step === 2 ? (
+        <div className="flex flex-col gap-6">
+          <ResumeSection userId={user.id} />
+          <div className="flex flex-wrap items-center gap-4">
+            {status.completed.includes(2) ? (
+              <Link href="/onboarding?step=3" className={cn(buttonVariants({ size: "lg" }))}>
+                Continue
+              </Link>
+            ) : (
+              // LinkedIn data alone is enough to search (PRD 7.2), so the resume can be added later.
+              <Link
+                href="/onboarding?step=3"
+                className="text-body-sm text-primary underline underline-offset-4"
+              >
+                Continue without a resume
+              </Link>
+            )}
+          </div>
+        </div>
       ) : copy ? (
         <PlannedScreen
           title={copy.title}

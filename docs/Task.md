@@ -23,7 +23,8 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T05 | Done | 2026-12-07: bell lists the latest notifications from the `notifications` table (marking read is T24), mobile nav uses the Drawer primitive, skip link, logo in the top bar below `lg`; checked live at 1280 and 360 px in both themes |
 | T06 | Done | 2026-12-07: retry and timeout helpers, budgets in `constants.ts`, `prompts/` building blocks (versioned prompts, untrusted-data blocks, honesty rule), usage logging fixed, 17 new tests. A live call against Groq waits for `GROQ_API_KEY` and `GROQ_MODEL` |
 | T07 | Done | 2026-12-07: checked live; onboarding resumes at the next unfinished step; one status function feeds the stepper and the dashboard checklist; tags deduplicated; saved values render before hydration |
-| T08 to T11 | Stub | Planned screens, `lib/documents` stubs, LinkedIn provider interface (disabled) and URL validation exist |
+| T08 | Done | 2026-12-07: upload with content check, one resume per user (a new upload replaces the old, D-031), list, delete, signed download; cross-user storage access checked live |
+| T09 to T11 | Stub | Planned screens, `lib/documents` stubs, LinkedIn provider interface (disabled) and URL validation exist |
 | T12 | Stub | `JobSource` types, normalization helpers, registry and a mock source exist. Real adapters need the founder's choice and terms review |
 | T13 to T15 | Stub | Edge Function stubs; the matching logic (`search-profile`, `score`, `categorize`) is built and tested; database functions are done |
 | T16 | Built | Feed with tabs, filters (server-rendered GET form), URL state, pagination (offset for now; upgrade to keyset in this task), save and hide |
@@ -101,7 +102,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Acceptance: Zod validation on server; values persist; work authorization can be left blank or cleared.
 - Out of scope: resume and LinkedIn.
 
-### [ ] T08. Resume upload (M)
+### [x] T08. Resume upload (M)
 - Depends on: T07
 - Follow: `DATABASE.md` 3.2 and 6, `rules.md` section 10
 - Deliverables: `resumes` migration with RLS; upload to `documents/{user_id}/resume/...` with size and type checks by content; primary resume logic; list and delete resume; signed URL download.
