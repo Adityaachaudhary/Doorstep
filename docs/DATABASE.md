@@ -109,7 +109,7 @@ Structured profile JSON shape (validated by Zod in `lib/ai/schemas/profile.ts`):
 | resume_id | uuid FK | |
 | job_id | uuid FK null | present for job-specific checks |
 | score | int | 0 to 100 |
-| report | jsonb | checks, severity, fixes |
+| report | jsonb | `{version: 1, checks[] {id, category, label, status, points, maxPoints, severity, detail, fix}, keywords {source, found[], missing[]} or null, words, job {id, title, company} or null, suggestions[], suggestionsStatus}`. Written only by service code (T11); never holds resume text |
 
 ### 3.3 Companies, contacts and jobs (shared reference data, written only by service code)
 
@@ -397,6 +397,7 @@ All functions below (except the two triggers) are executable by the **service ro
 - `approve_direct_application(id)` and `mark_applied(id)`: validate the transition and ownership.
 - `approve_outreach(message_id)`: described in Section 5.
 - `increment_usage(user_id, metric)`: atomic upsert on `usage_counters`.
+- `consume_usage(user_id, metric, limit)`: adds one only while this month's count is below `limit` (null means unlimited) and returns whether it did; the plan limit check and the count happen in one statement (migration 0013).
 - `claim_queued_search_runs(n)`, `claim_preparing_applications(n)`, `claim_due_outreach(n)`, `claim_pending_companies(n)`: use `FOR UPDATE SKIP LOCKED` for the Edge Functions.
 - `finalize_company_lookup(company_id, status)`: stores the lookup result and sets `jobs.route` for the company's jobs (`outreach` if a valid contact exists, else `direct_apply`; jobs stay `pending` on `error`).
 - `expire_pending_routes(max_hours)`, `refresh_stale_lookups(ttl_days)`, `recover_stuck_work(search_minutes, prepare_minutes)`: housekeeping called by the Cron functions. Messages stuck in `sending` are never retried automatically.

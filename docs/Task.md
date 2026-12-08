@@ -26,7 +26,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T08 | Done | 2026-12-07: upload with content check, one resume per user (a new upload replaces the old, D-031), list, delete, signed download; cross-user storage access checked live |
 | T09 | Done | 2026-12-08: PDF and DOCX text extraction (`unpdf`, `mammoth`), AI structuring with honesty flags (built and unit tested with the mock; live Groq check deferred, D-033), paste path, structured resume editor with confirm. Migration 0011: applications keep a resume copy (D-032) |
 | T10 | Done | 2026-12-08: URL input through the gated provider (disabled, explained, falls back), profile PDF, data export (ZIP or CSV, read by code, no AI) and paste; LinkedIn editor; merge with conflict answers (onboarding step 4); `search_profile` saved on confirm and regenerated on every later change. Migration 0012 (`profile_choices`) |
-| T11 | Stub | Planned screen exists |
+| T11 | Done | 2026-12-09: deterministic ATS score (contact, sections, length, formatting, keywords against target roles or a job from the feed), optional AI suggestions, report under Profile > ATS check, monthly plan limit enforced in the database (migration 0013 `consume_usage`) |
 | T12 | Stub | `JobSource` types, normalization helpers, registry and a mock source exist. Real adapters need the founder's choice and terms review |
 | T13 to T15 | Stub | Edge Function stubs; the matching logic (`search-profile`, `score`, `categorize`) is built and tested; database functions are done |
 | T16 | Built | Feed with tabs, filters (server-rendered GET form), URL state, pagination (offset for now; upgrade to keyset in this task), save and hide |
@@ -125,7 +125,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Acceptance: with the provider disabled the URL step explains this and the three fallbacks work end to end; with a provider enabled, only the URL the user entered is fetched; conflicts are listed and resolvable; `search_profile` regenerates when preferences, resume or LinkedIn data change; no code logs in to LinkedIn or uses fake accounts.
 - Out of scope: Sign in with LinkedIn (V1.1), job scraping.
 
-### [ ] T11. ATS resume check (M)
+### [x] T11. ATS resume check (M)
 - Depends on: T09
 - Follow: `PRD.md` 7.2, `DATABASE.md` 3.2
 - Deliverables: `ats_checks` migration; deterministic checks (sections present, length, formatting risks, contact info, keyword coverage vs optional job text); optional LLM suggestions; score 0 to 100 with fixes in plain language; report UI under Profile; usage counter.

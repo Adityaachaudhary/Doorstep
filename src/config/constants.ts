@@ -93,6 +93,23 @@ export const RESUME_PARSING = {
   structureMaxTokens: 4000,
 } as const;
 
+/** ATS resume check (task T11). */
+export const ATS = {
+  /** Checks a user may start per minute (rules.md: ATS checks are rate limited). */
+  perMinute: 5,
+  /** Keywords taken from a job posting for the coverage check. */
+  maxJobKeywords: 15,
+  /** Job posting text read for keywords and sent to the model. */
+  jobTextMaxChars: 12_000,
+  /** Coverage at or above this share of job keywords earns full points. */
+  fullCoverage: 0.7,
+  /** Jobs offered in the "compare with a job" list. */
+  jobChoices: 50,
+  maxSuggestions: 5,
+  maxSuggestionChars: 300,
+  suggestionsMaxTokens: 1200,
+} as const;
+
 /** Resume storage (task T08). V1 keeps one resume: a new upload replaces the old one (D-031). */
 export const RESUMES = {
   /** Upper bound for listing; normally there is one row, more only if removing an old one failed. */

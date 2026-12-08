@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PlannedScreen } from "@/components/features/planned-screen";
+import { AtsSection } from "@/components/features/ats/ats-section";
 import { PreferencesForm } from "@/components/features/onboarding/preferences-form";
 import { LinkedInSection } from "@/components/features/linkedin/linkedin-section";
 import { ResumeSection } from "@/components/features/resume/resume-section";
@@ -51,11 +51,7 @@ export default async function ProfilePage() {
           <LinkedInSection userId={user.id} savedUrl={profile?.linkedin_url ?? null} />
         </TabsContent>
         <TabsContent value="ats">
-          <PlannedScreen
-            title="ATS check"
-            taskId="T11"
-            description="See how well applicant tracking systems can read your resume."
-          />
+          <AtsSection userId={user.id} />
         </TabsContent>
       </Tabs>
     </>
