@@ -74,6 +74,18 @@ export const PREFERENCES = {
   maxWorkAuthorizationLength: 120,
 } as const;
 
+/** Resume text extraction and structuring (task T09). */
+export const RESUME_PARSING = {
+  /** Stored and sent to the model; a long resume is about 15,000 characters. */
+  maxTextChars: 30_000,
+  /** Fewer letters than this means a scanned image or an empty file. */
+  minLetters: 50,
+  maxPdfPages: 10,
+  /** Shortest text accepted from the paste box. */
+  minPastedChars: 100,
+  structureMaxTokens: 4000,
+} as const;
+
 /** Resume storage (task T08). V1 keeps one resume: a new upload replaces the old one (D-031). */
 export const RESUMES = {
   /** Upper bound for listing; normally there is one row, more only if removing an old one failed. */

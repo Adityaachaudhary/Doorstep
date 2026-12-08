@@ -1,0 +1,67 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Length 880 >>
+stream
+BT
+/F2 18 Tf 1 0 0 1 50 800 Tm (Daniel Okafor) Tj
+/F1 10 Tf 1 0 0 1 50 777 Tm (Software Engineer - Austin, TX - daniel.okafor@example.org - \(512\) 555-0147) Tj
+/F1 10 Tf 1 0 0 1 50 762 Tm (github.com/dokafor-example) Tj
+/F2 12 Tf 1 0 0 1 50 737 Tm (Work experience) Tj
+/F1 10 Tf 1 0 0 1 50 720 Tm (Software Engineer II at Fabrikam Cloud \(Austin, TX\), March 2021 to Present) Tj
+/F1 10 Tf 1 0 0 1 50 705 Tm (* Designed an event pipeline in Go handling 2 million messages a day.) Tj
+/F1 10 Tf 1 0 0 1 50 690 Tm (* Reduced API latency by 35 percent by adding caching with Redis.) Tj
+/F1 10 Tf 1 0 0 1 50 675 Tm (Software Engineer at Litware Inc \(Remote\), June 2018 to February 2021) Tj
+/F1 10 Tf 1 0 0 1 50 660 Tm (* Maintained a React and TypeScript billing dashboard.) Tj
+/F1 10 Tf 1 0 0 1 50 645 Tm (* Wrote integration tests that raised coverage from 40 to 75 percent.) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+7 0 obj
+<< /Length 588 >>
+stream
+BT
+/F2 12 Tf 1 0 0 1 50 800 Tm (Projects) Tj
+/F1 10 Tf 1 0 0 1 50 783 Tm (Trailmap - open source hiking route planner \(github.com/dokafor-example/trailmap\)) Tj
+/F1 10 Tf 1 0 0 1 50 768 Tm (Budget Bot - Telegram bot for shared expenses) Tj
+/F2 12 Tf 1 0 0 1 50 743 Tm (Education) Tj
+/F1 10 Tf 1 0 0 1 50 726 Tm (University of Texas at Austin - B.S. Computer Science - 2014 to 2018) Tj
+/F2 12 Tf 1 0 0 1 50 701 Tm (Technical skills) Tj
+/F1 10 Tf 1 0 0 1 50 684 Tm (Languages: Go, TypeScript, Python) Tj
+/F1 10 Tf 1 0 0 1 50 669 Tm (Tools: PostgreSQL, Redis, Docker, Kubernetes, AWS) Tj
+ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 7 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000218 00000 n 
+0000000320 00000 n 
+0000001251 00000 n 
+0000001387 00000 n 
+0000002026 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+2162
+%%EOF

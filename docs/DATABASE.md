@@ -205,7 +205,8 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | id | uuid PK | |
 | user_id | uuid FK | |
 | job_id | uuid FK | |
-| resume_id | uuid FK | source resume used |
+| resume_id | uuid FK null | source resume used; set to null when that resume is deleted or replaced (migration 0011) |
+| resume_snapshot | jsonb | copy of the source resume when the application was prepared: `original_filename`, `mime_type`, `parsed_text`, `structured`, `taken_at`. Written only by `create_direct_application`; users cannot update it (D-032) |
 | status | direct_application_status | |
 | tailored_resume | jsonb null | same shape as structured resume |
 | cover_letter | text null | |
@@ -391,7 +392,7 @@ All functions below (except the two triggers) are executable by the **service ro
 - `handle_new_user()` trigger on `auth.users` insert: creates `profiles` and `candidate_profiles`.
 - `set_updated_at()` trigger on mutable tables.
 - `request_job_search(trigger)`: checks plan limit, inserts a queued `job_search_runs` row, and increments usage.
-- `create_direct_application(job_id, resume_id)`: checks that the job's route is `direct_apply`, checks plan limit, inserts the row with status `preparing`.
+- `create_direct_application(job_id, resume_id)`: checks that the job's route is `direct_apply`, checks plan limit, inserts the row with status `preparing` and stores the `resume_snapshot` copy (also refreshed when a failed or cancelled application is prepared again).
 - `approve_direct_application(id)` and `mark_applied(id)`: validate the transition and ownership.
 - `approve_outreach(message_id)`: described in Section 5.
 - `increment_usage(user_id, metric)`: atomic upsert on `usage_counters`.

@@ -1,0 +1,56 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [6 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Length 1342 >>
+stream
+BT
+/F2 18 Tf 1 0 0 1 50 800 Tm (Priya Raman) Tj
+/F1 10 Tf 1 0 0 1 50 777 Tm (Data Analyst | Bengaluru, India | priya.raman@example.com | +91 98765 43210) Tj
+/F1 10 Tf 1 0 0 1 50 762 Tm (linkedin.com/in/priya-raman-example) Tj
+/F2 12 Tf 1 0 0 1 50 737 Tm (Summary) Tj
+/F1 10 Tf 1 0 0 1 50 720 Tm (Data analyst with four years of experience building dashboards and forecasting models.) Tj
+/F2 12 Tf 1 0 0 1 50 695 Tm (Experience) Tj
+/F1 10 Tf 1 0 0 1 50 678 Tm (Senior Data Analyst, Northwind Retail - Bengaluru) Tj
+/F1 10 Tf 1 0 0 1 50 663 Tm (Jan 2022 - Present) Tj
+/F1 10 Tf 1 0 0 1 50 648 Tm (- Built a weekly sales forecast that cut stockouts by 18 percent.) Tj
+/F1 10 Tf 1 0 0 1 50 633 Tm (- Led migration of 40 reports from Excel to Power BI.) Tj
+/F1 10 Tf 1 0 0 1 50 618 Tm (Data Analyst, Contoso Logistics - Chennai) Tj
+/F1 10 Tf 1 0 0 1 50 603 Tm (Jul 2019 - Dec 2021) Tj
+/F1 10 Tf 1 0 0 1 50 588 Tm (- Automated shipment delay reporting with Python and SQL.) Tj
+/F2 12 Tf 1 0 0 1 50 563 Tm (Education) Tj
+/F1 10 Tf 1 0 0 1 50 546 Tm (B.Tech, Computer Science, Anna University, 2015 - 2019) Tj
+/F2 12 Tf 1 0 0 1 50 521 Tm (Skills) Tj
+/F1 10 Tf 1 0 0 1 50 504 Tm (SQL, Python, Power BI, Excel, Statistics, Tableau) Tj
+/F2 12 Tf 1 0 0 1 50 479 Tm (Certifications) Tj
+/F1 10 Tf 1 0 0 1 50 462 Tm (Google Data Analytics Certificate) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000212 00000 n 
+0000000314 00000 n 
+0000001708 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+1844
+%%EOF

@@ -24,7 +24,8 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T06 | Done | 2026-12-07: retry and timeout helpers, budgets in `constants.ts`, `prompts/` building blocks (versioned prompts, untrusted-data blocks, honesty rule), usage logging fixed, 17 new tests. A live call against Groq waits for `GROQ_API_KEY` and `GROQ_MODEL` |
 | T07 | Done | 2026-12-07: checked live; onboarding resumes at the next unfinished step; one status function feeds the stepper and the dashboard checklist; tags deduplicated; saved values render before hydration |
 | T08 | Done | 2026-12-07: upload with content check, one resume per user (a new upload replaces the old, D-031), list, delete, signed download; cross-user storage access checked live |
-| T09 to T11 | Stub | Planned screens, `lib/documents` stubs, LinkedIn provider interface (disabled) and URL validation exist |
+| T09 | Done | 2026-12-08: PDF and DOCX text extraction (`unpdf`, `mammoth`), AI structuring with honesty flags (built and unit tested with the mock; live Groq check deferred, D-033), paste path, structured resume editor with confirm. Migration 0011: applications keep a resume copy (D-032) |
+| T10 to T11 | Stub | Planned screens, LinkedIn provider interface (disabled) and URL validation exist |
 | T12 | Stub | `JobSource` types, normalization helpers, registry and a mock source exist. Real adapters need the founder's choice and terms review |
 | T13 to T15 | Stub | Edge Function stubs; the matching logic (`search-profile`, `score`, `categorize`) is built and tested; database functions are done |
 | T16 | Built | Feed with tabs, filters (server-rendered GET form), URL state, pagination (offset for now; upgrade to keyset in this task), save and hide |
@@ -109,7 +110,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Acceptance: only PDF and DOCX up to 5 MB; other files rejected with the standard message; storage policies tested for cross-user access.
 - Out of scope: parsing.
 
-### [ ] T09. Document parsing and structured resume (L)
+### [x] T09. Document parsing and structured resume (L)
 - Depends on: T06, T08
 - Follow: `Architecture.md` 5.2, `DATABASE.md` 3.2, `rules.md` section 8
 - Deliverables: choose and record PDF and DOCX extraction libraries (check they run on the chosen host options; record in `Memory.md`); text extraction service; LLM structuring into the profile schema (Zod); structured resume editor UI (sections: contact, summary, experience, education, skills, projects, certifications); confirm action.

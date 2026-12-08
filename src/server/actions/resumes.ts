@@ -2,10 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { RESUME_PARSING } from "@/config/constants";
 import { isSupabaseConfigured } from "@/config/env";
 import { fail, ok, toFailure, type ActionResult } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { resumeEditorSchema } from "@/lib/validation/resume";
 import { getCurrentUser } from "@/server/services/auth";
+import {
+  readResume,
+  savePastedResumeText,
+  saveResumeDetails,
+  type ResumeDetails,
+} from "@/server/services/resume-parsing";
 import {
   createResumeDownloadUrl,
   deleteResume,
@@ -70,5 +78,69 @@ export async function getResumeDownloadUrlAction(resumeId: unknown): Promise<Act
     return ok({ url: await createResumeDownloadUrl(userId, id.data) });
   } catch (error) {
     return toFailure(error, (e) => logger.error("resumes.download_error", { e: e as Error }));
+  }
+}
+
+/** Reads the stored file and structures it (task T09). `restructure` replaces an existing draft ("Try again"). */
+export async function readResumeAction(
+  resumeId: unknown,
+  restructure: unknown = false,
+): Promise<ActionResult<ResumeDetails>> {
+  try {
+    const userId = await signedInUserId();
+    if (!userId) return fail("UNAUTHENTICATED", "Sign in to continue.");
+    const id = resumeIdSchema.safeParse(resumeId);
+    if (!id.success) return fail("VALIDATION", "This resume no longer exists.");
+    const result = await readResume(userId, id.data, { restructure: restructure === true });
+    refresh();
+    return ok(result);
+  } catch (error) {
+    return toFailure(error, (e) => logger.error("resume_read.read_error", { e: e as Error }));
+  }
+}
+
+const pastedSchema = z
+  .string()
+  .max(RESUME_PARSING.maxTextChars * 2, "This text is too long. Paste only your resume.");
+
+/** The paste path when the file has no readable text. */
+export async function pasteResumeTextAction(
+  resumeId: unknown,
+  pasted: unknown,
+): Promise<ActionResult<ResumeDetails>> {
+  try {
+    const userId = await signedInUserId();
+    if (!userId) return fail("UNAUTHENTICATED", "Sign in to continue.");
+    const id = resumeIdSchema.safeParse(resumeId);
+    if (!id.success) return fail("VALIDATION", "This resume no longer exists.");
+    const text = pastedSchema.safeParse(pasted);
+    if (!text.success) return fail("VALIDATION", text.error.issues[0]?.message ?? "Paste your resume text.");
+    const result = await savePastedResumeText(userId, id.data, text.data);
+    refresh();
+    return ok(result);
+  } catch (error) {
+    return toFailure(error, (e) => logger.error("resume_read.paste_error", { e: e as Error }));
+  }
+}
+
+/** Saves the reviewed resume details (the confirm step of onboarding step 2). */
+export async function saveResumeDetailsAction(
+  resumeId: unknown,
+  input: unknown,
+): Promise<ActionResult<null>> {
+  try {
+    const userId = await signedInUserId();
+    if (!userId) return fail("UNAUTHENTICATED", "Sign in to continue.");
+    const id = resumeIdSchema.safeParse(resumeId);
+    if (!id.success) return fail("VALIDATION", "This resume no longer exists.");
+    const parsed = resumeEditorSchema.safeParse(input);
+    if (!parsed.success) {
+      return fail("VALIDATION", "Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors);
+    }
+    await saveResumeDetails(userId, id.data, parsed.data);
+    refresh();
+    return ok(null);
+  } catch (error) {
+    return toFailure(error, (e) => logger.error("resume_read.save_error", { e: e as Error }));
   }
 }

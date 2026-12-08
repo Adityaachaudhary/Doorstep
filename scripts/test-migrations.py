@@ -196,6 +196,17 @@ def main():
     as_role("authenticated", u2)
     cur.execute("select count(*) from public.direct_applications")
     check("other user cannot see application", cur.fetchone()[0] == 0)
+    as_role("authenticated", u1)
+    cur.execute("select resume_snapshot->>'original_filename', resume_snapshot ? 'structured' from public.direct_applications where id=%s", (app_id,))
+    snap = cur.fetchone()
+    check("application keeps a copy of the resume (0011)", snap[0] == "cv.pdf" and snap[1])
+    check("user cannot change the resume copy",
+          expect_error("update public.direct_applications set resume_snapshot='{}' where id=%s", (app_id,)))
+    check("user can delete a resume an application used (0011)",
+          not expect_error("delete from public.resumes where id=%s", (resume1,)))
+    cur.execute("select resume_id is null, resume_snapshot->>'original_filename' from public.direct_applications where id=%s", (app_id,))
+    after = cur.fetchone()
+    check("application keeps its copy after the resume is deleted", after[0] and after[1] == "cv.pdf")
 
     as_role("service_role")
     check("cannot mark applied before approval", expect_error("select public.mark_applied(%s,%s)", (u1, app_id)))

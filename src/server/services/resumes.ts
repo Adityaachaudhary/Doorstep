@@ -98,12 +98,12 @@ async function removeResume(userId: string, row: ResumeRow): Promise<void> {
   const supabase = await createClient();
   const { error: storageError } = await supabase.storage.from(BUCKET).remove([row.file_path]);
   if (storageError) {
-    logger.error("resumes.storage_delete_failed", { resumeId: row.id, reason: storageError.message });
+    logger.error("resumes.storage_delete_failed", { docId: row.id, reason: storageError.message });
     throw new AppError("INTERNAL", "Your resume was not deleted. Try again in a moment.");
   }
   const { error } = await supabase.from("resumes").delete().eq("id", row.id).eq("user_id", userId);
   if (error) {
-    logger.error("resumes.delete_failed", { resumeId: row.id, code: error.code });
+    logger.error("resumes.delete_failed", { docId: row.id, code: error.code });
     throw new AppError("INTERNAL", "Your resume was not deleted. Try again in a moment.");
   }
 }
@@ -169,12 +169,12 @@ export async function uploadResume(userId: string, file: File): Promise<ResumeSu
       .update({ is_primary: true })
       .eq("id", id)
       .eq("user_id", userId);
-    if (primaryError) logger.error("resumes.primary_set_failed", { resumeId: id, code: primaryError.code });
+    if (primaryError) logger.error("resumes.primary_set_failed", { docId: id, code: primaryError.code });
   } else {
-    logger.warn("resumes.replace_incomplete", { resumeId: id });
+    logger.warn("resumes.replace_incomplete", { docId: id });
   }
 
-  logger.info("resumes.uploaded", { resumeId: id, type, bytes: file.size, replaced: previous.length });
+  logger.info("resumes.uploaded", { docId: id, type, bytes: file.size, replaced: previous.length });
   return toSummary(data as ResumeRow);
 }
 
@@ -182,7 +182,7 @@ export async function uploadResume(userId: string, file: File): Promise<ResumeSu
 export async function deleteResume(userId: string, resumeId: string): Promise<void> {
   const row = await getOwnResume(userId, resumeId);
   await removeResume(userId, row);
-  logger.info("resumes.deleted", { resumeId });
+  logger.info("resumes.deleted", { docId: resumeId });
 }
 
 /** A short-lived link that downloads the file under its original name. */

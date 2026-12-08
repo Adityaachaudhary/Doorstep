@@ -62,7 +62,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
         />
       ) : step === 2 ? (
         <div className="flex flex-col gap-6">
-          <ResumeSection userId={user.id} />
+          <ResumeSection userId={user.id} submitLabel="Save and continue" nextHref="/onboarding?step=3" />
           <div className="flex flex-wrap items-center gap-4">
             {status.completed.includes(2) ? (
               <Link href="/onboarding?step=3" className={cn(buttonVariants({ size: "lg" }))}>
