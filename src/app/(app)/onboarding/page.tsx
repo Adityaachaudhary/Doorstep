@@ -3,6 +3,8 @@ import Link from "next/link";
 import { PreferencesForm } from "@/components/features/onboarding/preferences-form";
 import { ONBOARDING_STEPS, Stepper } from "@/components/features/onboarding/stepper";
 import { PlannedScreen } from "@/components/features/planned-screen";
+import { LinkedInSection } from "@/components/features/linkedin/linkedin-section";
+import { ProfileReviewSection } from "@/components/features/onboarding/profile-review-section";
 import { ResumeSection } from "@/components/features/resume/resume-section";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
@@ -13,16 +15,6 @@ import { getOnboardingData } from "@/server/services/onboarding";
 export const metadata: Metadata = { title: "Set up your profile" };
 
 const STEP_COPY: Record<number, { title: string; taskId: string; description: string }> = {
-  3: {
-    title: "Add your LinkedIn profile",
-    taskId: "T10",
-    description: "Enter your LinkedIn profile link, or upload your profile PDF or paste your profile text.",
-  },
-  4: {
-    title: "Review your profile",
-    taskId: "T10",
-    description: "See your resume, LinkedIn and preferences together and resolve any differences.",
-  },
   5: {
     title: "Finding jobs for you",
     taskId: "T14",
@@ -79,6 +71,26 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
             )}
           </div>
         </div>
+      ) : step === 3 ? (
+        <div className="flex flex-col gap-6">
+          <LinkedInSection
+            userId={user.id}
+            savedUrl={profile?.linkedin_url ?? null}
+            submitLabel="Save and continue"
+            nextHref="/onboarding?step=4"
+          />
+          <div>
+            {/* LinkedIn is recommended, not required (appflow section 3). */}
+            <Link
+              href="/onboarding?step=4"
+              className="text-body-sm text-primary underline underline-offset-4"
+            >
+              {status.completed.includes(3) ? "Continue" : "Skip for now"}
+            </Link>
+          </div>
+        </div>
+      ) : step === 4 ? (
+        <ProfileReviewSection userId={user.id} />
       ) : copy ? (
         <PlannedScreen
           title={copy.title}

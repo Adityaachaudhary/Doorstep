@@ -12,7 +12,7 @@ import { TagInput } from "@/components/ui/tag-input";
 import { useToast } from "@/components/ui/toast";
 import type { StructuredProfile } from "@/lib/ai/schemas/profile";
 import { RESUME_EDITOR, resumeEditorSchema, type ResumeEditorInput } from "@/lib/validation/resume";
-import { saveResumeDetailsAction } from "@/server/actions/resumes";
+import type { ActionResult } from "@/lib/errors";
 
 const EMPTY_ROLE = { company: "", title: "", location: "", start: "", end: "", bullets: [] as string[] };
 const EMPTY_SCHOOL = { institution: "", degree: "", field: "", start: "", end: "" };
@@ -60,17 +60,28 @@ function Section({
 
 const grid = "grid gap-4 sm:grid-cols-2";
 
+/**
+ * Editor for a structured profile (task T09). Used for the resume and, with its own save action, for
+ * LinkedIn data (task T10).
+ */
 export function ResumeEditor({
-  resumeId,
+  recordId,
   profile,
   submitLabel,
   nextHref,
+  save,
+  label = "Resume details",
+  savedMessage = "Resume details saved",
 }: {
-  resumeId: string;
+  /** The resume or LinkedIn import being edited. */
+  recordId: string;
   profile: StructuredProfile;
   submitLabel: string;
   /** Where to go after saving; stays on the page when not set. */
   nextHref?: string;
+  save: (recordId: string, values: ResumeEditorInput) => Promise<ActionResult<null>>;
+  label?: string;
+  savedMessage?: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -129,18 +140,18 @@ export function ResumeEditor({
 
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null);
-    const result = await saveResumeDetailsAction(resumeId, values);
+    const result = await save(recordId, values);
     if (!result.ok) {
       setFormError(result.error.message);
       return;
     }
-    toast("Resume details saved");
+    toast(savedMessage);
     if (nextHref) router.push(nextHref);
     else router.refresh();
   });
 
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-6" aria-label="Resume details">
+    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-6" aria-label={label}>
       <Section title="Contact">
         <div className={grid}>
           {text("contact.name", "Full name")}

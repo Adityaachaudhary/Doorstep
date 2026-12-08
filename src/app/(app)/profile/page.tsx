@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PlannedScreen } from "@/components/features/planned-screen";
 import { PreferencesForm } from "@/components/features/onboarding/preferences-form";
+import { LinkedInSection } from "@/components/features/linkedin/linkedin-section";
 import { ResumeSection } from "@/components/features/resume/resume-section";
 import { PageHeader } from "@/components/ui/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -47,11 +48,7 @@ export default async function ProfilePage() {
           <ResumeSection userId={user.id} />
         </TabsContent>
         <TabsContent value="linkedin">
-          <PlannedScreen
-            title="Your LinkedIn information"
-            taskId="T10"
-            description="Add your LinkedIn profile link, or upload or paste your profile."
-          />
+          <LinkedInSection userId={user.id} savedUrl={profile?.linkedin_url ?? null} />
         </TabsContent>
         <TabsContent value="ats">
           <PlannedScreen

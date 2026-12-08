@@ -6,20 +6,10 @@ import { Field, fieldProps } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { RESUME_PARSING } from "@/config/constants";
-import { pasteResumeTextAction, readResumeAction } from "@/server/actions/resumes";
+import { pasteResumeTextAction, readResumeAction, saveResumeDetailsAction } from "@/server/actions/resumes";
 import type { ResumeDetails as Details } from "@/server/services/resume-parsing";
+import { Notice } from "../notice";
 import { ResumeEditor } from "./resume-editor";
-
-function Notice({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      role="status"
-      className="flex flex-col gap-3 rounded-panel border border-line bg-accent-soft p-4 text-body-sm text-fg"
-    >
-      {children}
-    </div>
-  );
-}
 
 /**
  * Step 2 after upload (task T09): reads the resume, then shows the editor. When the file has no text it
@@ -168,8 +158,9 @@ export function ResumeDetails({
       ) : null}
       <ResumeEditor
         key={draftKey}
-        resumeId={details.resumeId}
+        recordId={details.resumeId}
         profile={details.profile}
+        save={saveResumeDetailsAction}
         submitLabel={submitLabel}
         nextHref={nextHref}
       />

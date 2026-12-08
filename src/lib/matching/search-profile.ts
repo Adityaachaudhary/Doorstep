@@ -62,23 +62,21 @@ export function inferSeniority(years: number | null): ExperienceLevel | null {
   return "senior";
 }
 
-/** Build the search profile from preferences + resume + LinkedIn data (docs/Architecture.md section 5.2). */
+/**
+ * Builds the search profile from preferences and the merged candidate profile (resume + LinkedIn data with
+ * the user's conflict answers, see `mergeProfiles`). Docs: Architecture 5.2, DATABASE 3.1.
+ */
 export function buildSearchProfile(input: {
   preferences: Preferences;
-  resume: StructuredProfile | null;
-  linkedin: StructuredProfile | null;
+  profile: StructuredProfile | null;
   now?: Date;
 }): SearchProfile {
-  const { preferences, resume, linkedin } = input;
-  const titles = unique([
-    ...preferences.targetRoles,
-    ...recentTitles(resume),
-    ...recentTitles(linkedin),
-  ]).slice(0, 8);
-  const skills = unique([...(resume?.skills ?? []), ...(linkedin?.skills ?? [])]).slice(0, 40);
+  const { preferences, profile } = input;
+  const titles = unique([...preferences.targetRoles, ...recentTitles(profile)]).slice(0, 8);
+  const skills = unique(profile?.skills ?? []).slice(0, 40);
   const locations = unique(preferences.targetLocations);
   const seniority =
-    preferences.experienceLevel ?? inferSeniority(estimateYears(resume ?? linkedin, input.now ?? new Date()));
+    preferences.experienceLevel ?? inferSeniority(estimateYears(profile, input.now ?? new Date()));
 
   const queries: JobSearchQuery[] = titles.slice(0, 5).map((title) => ({
     keywords: [title],

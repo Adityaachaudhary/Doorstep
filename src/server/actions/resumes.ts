@@ -20,6 +20,7 @@ import {
   uploadResume,
   type ResumeSummary,
 } from "@/server/services/resumes";
+import { refreshSearchProfile } from "@/server/services/search-profile";
 
 const resumeIdSchema = z.string().uuid();
 
@@ -47,6 +48,7 @@ export async function uploadResumeAction(formData: FormData): Promise<ActionResu
       return fail("VALIDATION", "Choose your resume file.", { resume: ["Choose your resume file."] });
     }
     const resume = await uploadResume(userId, file);
+    await refreshSearchProfile(userId);
     refresh();
     return ok(resume);
   } catch (error) {
@@ -61,6 +63,7 @@ export async function deleteResumeAction(resumeId: unknown): Promise<ActionResul
     const id = resumeIdSchema.safeParse(resumeId);
     if (!id.success) return fail("VALIDATION", "This resume no longer exists.");
     await deleteResume(userId, id.data);
+    await refreshSearchProfile(userId);
     refresh();
     return ok(null);
   } catch (error) {
@@ -92,6 +95,7 @@ export async function readResumeAction(
     const id = resumeIdSchema.safeParse(resumeId);
     if (!id.success) return fail("VALIDATION", "This resume no longer exists.");
     const result = await readResume(userId, id.data, { restructure: restructure === true });
+    await refreshSearchProfile(userId);
     refresh();
     return ok(result);
   } catch (error) {
@@ -116,6 +120,7 @@ export async function pasteResumeTextAction(
     const text = pastedSchema.safeParse(pasted);
     if (!text.success) return fail("VALIDATION", text.error.issues[0]?.message ?? "Paste your resume text.");
     const result = await savePastedResumeText(userId, id.data, text.data);
+    await refreshSearchProfile(userId);
     refresh();
     return ok(result);
   } catch (error) {
@@ -138,6 +143,7 @@ export async function saveResumeDetailsAction(
       return fail("VALIDATION", "Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors);
     }
     await saveResumeDetails(userId, id.data, parsed.data);
+    await refreshSearchProfile(userId);
     refresh();
     return ok(null);
   } catch (error) {

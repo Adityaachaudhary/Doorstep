@@ -34,8 +34,7 @@ describe("config", () => {
 describe("buildSearchProfile", () => {
   const profile = buildSearchProfile({
     preferences: prefs,
-    resume,
-    linkedin: null,
+    profile: resume,
     now: new Date("2026-06-01"),
   });
 
@@ -56,8 +55,7 @@ describe("buildSearchProfile", () => {
   it("infers seniority from dates when none is stated", () => {
     const p = buildSearchProfile({
       preferences: { ...prefs, experienceLevel: null },
-      resume,
-      linkedin: null,
+      profile: resume,
       now: new Date("2026-06-01"),
     });
     expect(p.seniority).toBe("mid");
@@ -93,7 +91,7 @@ describe("findProfileConflicts", () => {
 
 describe("scoreJob", () => {
   const now = new Date("2026-06-10T00:00:00Z");
-  const profile = buildSearchProfile({ preferences: prefs, resume, linkedin: null, now });
+  const profile = buildSearchProfile({ preferences: prefs, profile: resume, now });
 
   it("scores a strong match high", () => {
     const result = scoreJob(

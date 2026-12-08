@@ -59,3 +59,20 @@ export function displayFileName(originalName: string): string {
     .slice(0, RESUMES.maxFileNameLength);
   return name || "resume";
 }
+
+export type LinkedInFileType = "pdf" | "zip" | "csv";
+
+/**
+ * LinkedIn uploads (task T10), checked by content like resumes: the profile PDF, the data export ZIP, or one
+ * of the export's CSV files. A Word document (also a ZIP) is not an export.
+ */
+export function detectLinkedInFileType(bytes: Uint8Array): LinkedInFileType | null {
+  if (bytes.length === 0) return null;
+  if (startsWith(bytes, ZIP_SIGNATURE)) return detectResumeType(bytes) === "docx" ? null : "zip";
+  if (detectResumeType(bytes) === "pdf") return "pdf";
+  // CSV: plain text (no NUL bytes) whose first line has a comma.
+  const head = bytes.subarray(0, 4096);
+  if (head.includes(0)) return null;
+  const firstLine = new TextDecoder().decode(head).split(/\r?\n/)[0] ?? "";
+  return firstLine.includes(",") || /^"?Name"?\s*$/.test(firstLine.replace(/^\W+/, "")) ? "csv" : null;
+}

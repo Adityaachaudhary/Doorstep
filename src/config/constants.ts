@@ -74,6 +74,13 @@ export const PREFERENCES = {
   maxWorkAuthorizationLength: 120,
 } as const;
 
+/** LinkedIn import (task T10). */
+export const LINKEDIN_IMPORT = {
+  /** Same 5 MB cap as resumes; the export ZIP with only profile files is a few kilobytes. */
+  maxUploadBytes: 5 * 1024 * 1024,
+  maxUrlLength: 300,
+} as const;
+
 /** Resume text extraction and structuring (task T09). */
 export const RESUME_PARSING = {
   /** Stored and sent to the model; a long resume is about 15,000 characters. */

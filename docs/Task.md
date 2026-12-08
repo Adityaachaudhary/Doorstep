@@ -25,7 +25,8 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T07 | Done | 2026-12-07: checked live; onboarding resumes at the next unfinished step; one status function feeds the stepper and the dashboard checklist; tags deduplicated; saved values render before hydration |
 | T08 | Done | 2026-12-07: upload with content check, one resume per user (a new upload replaces the old, D-031), list, delete, signed download; cross-user storage access checked live |
 | T09 | Done | 2026-12-08: PDF and DOCX text extraction (`unpdf`, `mammoth`), AI structuring with honesty flags (built and unit tested with the mock; live Groq check deferred, D-033), paste path, structured resume editor with confirm. Migration 0011: applications keep a resume copy (D-032) |
-| T10 to T11 | Stub | Planned screens, LinkedIn provider interface (disabled) and URL validation exist |
+| T10 | Done | 2026-12-08: URL input through the gated provider (disabled, explained, falls back), profile PDF, data export (ZIP or CSV, read by code, no AI) and paste; LinkedIn editor; merge with conflict answers (onboarding step 4); `search_profile` saved on confirm and regenerated on every later change. Migration 0012 (`profile_choices`) |
+| T11 | Stub | Planned screen exists |
 | T12 | Stub | `JobSource` types, normalization helpers, registry and a mock source exist. Real adapters need the founder's choice and terms review |
 | T13 to T15 | Stub | Edge Function stubs; the matching logic (`search-profile`, `score`, `categorize`) is built and tested; database functions are done |
 | T16 | Built | Feed with tabs, filters (server-rendered GET form), URL state, pagination (offset for now; upgrade to keyset in this task), save and hide |
@@ -117,7 +118,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Acceptance: sample resumes (at least 5 varied PDFs and DOCX) parse into editable data; failures give a paste or retry path; no resume text in logs.
 - Out of scope: tailoring.
 
-### [ ] T10. LinkedIn import, merge and search profile (L)
+### [x] T10. LinkedIn import, merge and search profile (L)
 - Depends on: T09
 - Follow: `PRD.md` 7.2 and 12, `appflow.md` 3 and 4, `DATABASE.md` 3.1 and 3.2, `rules.md` section 17
 - Deliverables: `linkedin_imports` migration with RLS; `LinkedInProfileProvider` interface with a `disabled` default implementation and a provider slot for a licensed provider or worker adapter (gated by `LINKEDIN_PROFILE_FETCH` and an approval in `Memory.md`); URL input (primary) with clear "not available right now" handling that falls back to the other inputs; fallback inputs (LinkedIn profile PDF, data export files, pasted text) with in-app instructions; deterministic parsing for export CSV files, LLM structuring for PDF, fetched and pasted text; editor reusing the profile schema; merge service producing the merged candidate profile and `search_profile` (titles, keywords, skills, locations, seniority, queries); conflict resolution screen (onboarding step 4).

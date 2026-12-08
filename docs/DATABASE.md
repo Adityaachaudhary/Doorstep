@@ -65,7 +65,8 @@ No `role` column. Everyone is a user.
 | work_authorization | text null | optional and sensitive; nullable by design |
 | linkedin_url | text null | reference only; never fetched |
 | search_profile | jsonb | generated from preferences + resume + LinkedIn: `{titles[], keywords[], skills[], locations[], seniority, queries[]}` |
-| search_profile_updated_at | timestamptz null | |
+| search_profile_updated_at | timestamptz null | set when the user confirms onboarding step 4; regeneration runs only after that |
+| profile_choices | jsonb | answers to resume-versus-LinkedIn conflicts: `{current_title, location, name}`, each `resume` or `linkedin`. Written only by service code; users have no update grant (migration 0012) |
 | daily_send_cap | int | default from `config/constants.ts`, limited by plan |
 | followups_enabled | boolean | V1.1, default true |
 | followup_after_days | int | V1.1, default 5 |

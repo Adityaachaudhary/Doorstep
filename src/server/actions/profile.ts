@@ -6,6 +6,7 @@ import { fail, ok, toFailure, type ActionResult } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { createClient } from "@/lib/supabase/server";
 import { preferencesSchema, uniqueTags } from "@/lib/validation/preferences";
+import { refreshSearchProfile } from "@/server/services/search-profile";
 
 /** Onboarding step 1 (task T07). RLS limits the update to the signed-in user's own row. */
 export async function savePreferencesAction(input: unknown): Promise<ActionResult<null>> {
@@ -46,6 +47,8 @@ export async function savePreferencesAction(input: unknown): Promise<ActionResul
       return fail("NOT_FOUND", "Your profile could not be found. Log out, log in again, and retry.");
     }
 
+    // Preferences feed the search profile, so a confirmed one is rebuilt (task T10).
+    await refreshSearchProfile(user.id);
     revalidatePath("/onboarding");
     revalidatePath("/profile");
     revalidatePath("/dashboard");
