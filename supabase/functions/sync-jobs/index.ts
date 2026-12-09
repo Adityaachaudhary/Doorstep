@@ -1,10 +1,61 @@
-// sync-jobs (T13). SCAFFOLD ONLY: it authenticates the cron call and returns without touching any data.
-// Planned behaviour: crawl enabled sources, normalize, dedupe, upsert jobs, write job_sync_runs. Failure of one source must not stop the others.
-// See docs/Architecture.md sections 5 and 9, and docs/Task.md task T13.
+// sync-jobs (task T13, Architecture.md 5.3 and 9). Triggered by Supabase Cron every 10 minutes.
+// Reads one page (one company board) from every crawl source that is due, upserts the jobs, retires jobs
+// that a fully read board no longer lists, expires jobs nobody has returned for 30 days, and logs each
+// sweep in job_sync_runs. One failing source never stops the others (see _shared/jobs/sync.ts).
+// The job code in _shared/jobs is generated from src/ by scripts/build-edge-shared.mjs.
 import { assertCronSecret, json } from "../_shared/auth.ts";
+import { adminClient } from "../_shared/supabase.ts";
+import { buildSourceList } from "../_shared/jobs/catalog.ts";
+import { JOB_SYNC } from "../_shared/jobs/constants.ts";
+import { doorstepUserAgent } from "../_shared/jobs/http.ts";
+import { runSync } from "../_shared/jobs/sync.ts";
+import { createSupabaseSyncStore } from "../_shared/jobs/sync-store.ts";
 
-Deno.serve((req) => {
+Deno.serve(async (req) => {
   const denied = assertCronSecret(req);
   if (denied) return denied;
-  return json({ status: "not_implemented", function: "sync-jobs", task: "T13" });
+  if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+
+  const warnings: string[] = [];
+  const sources = buildSourceList(
+    {
+      JOB_SOURCES_ENABLED: Deno.env.get("JOB_SOURCES_ENABLED") ?? "",
+      ADZUNA_APP_ID: Deno.env.get("ADZUNA_APP_ID") || undefined,
+      ADZUNA_APP_KEY: Deno.env.get("ADZUNA_APP_KEY") || undefined,
+      ADZUNA_COUNTRY: Deno.env.get("ADZUNA_COUNTRY") || "in",
+    },
+    { userAgent: doorstepUserAgent(Deno.env.get("APP_URL") || "https://doorstep.app") },
+    // The fixture source would write fake jobs into the shared table, so the sync never runs it.
+    { allowMock: false, warn: (event, id) => warnings.push(`${event}: ${id}`) },
+  );
+  if (!sources.some((s) => s.crawl)) return json({ status: "no_sources", warnings });
+
+  try {
+    const store = createSupabaseSyncStore(adminClient(), JOB_SYNC);
+    const summary = await runSync({ sources, store });
+    // Counts only: no job text, no database messages.
+    console.log(
+      JSON.stringify({
+        event: "jobs.sync.done",
+        expired: summary.expired,
+        sources: summary.sources.map((s) => ({
+          source: s.source,
+          status: s.status,
+          fetched: s.fetched,
+          inserted: s.inserted,
+          updated: s.updated,
+          skipped: s.skipped,
+          deactivated: s.deactivated,
+          errors: s.errors,
+          sweepDone: s.sweepDone,
+        })),
+      }),
+    );
+    return json({ status: "ok", warnings, ...summary });
+  } catch (error) {
+    console.error(
+      JSON.stringify({ event: "jobs.sync.failed", name: error instanceof Error ? error.name : "unknown" }),
+    );
+    return json({ error: "sync_failed" }, 500);
+  }
 });

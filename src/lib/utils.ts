@@ -30,10 +30,7 @@ export function truncate(text: string, max: number): string {
   return text.length <= max ? text : text.slice(0, max);
 }
 
-/** Lowercase, trimmed, collapsed whitespace. Used for hashing and comparisons. */
-export function normalizeText(text: string): string {
-  return text.toLowerCase().replace(/\s+/g, " ").trim();
-}
+export { normalizeText } from "./text";
 
 export function isNonEmptyArray<T>(value: readonly T[] | null | undefined): value is readonly [T, ...T[]] {
   return Array.isArray(value) && value.length > 0;

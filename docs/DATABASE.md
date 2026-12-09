@@ -195,8 +195,20 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | id | uuid PK | |
 | source | text | |
 | started_at, finished_at | timestamptz | |
-| fetched, inserted, updated, errors | int | |
-| error_summary | text null | |
+| fetched, inserted, updated, errors | int | one row per sweep per source; counts add up over the sweep's calls |
+| deactivated | int | jobs retired because a fully read board no longer lists them |
+| error_summary | text null | short reasons only, such as `board stripe: http_404`; at most 2,000 characters |
+
+**job_sync_state** (where each source's sweep stands; service role only, migration 0014)
+| Column | Type | Notes |
+|---|---|---|
+| source | text PK | adapter id |
+| cursor | text null | where the next call continues; null at the start of a sweep |
+| run_id | uuid FK null | the open `job_sync_runs` row; null between sweeps |
+| sweep_started_at | timestamptz null | jobs of a finished board with `fetched_at` before this are retired |
+| last_sweep_started_at, last_sweep_finished_at | timestamptz null | the next sweep starts `sweepIntervalMinutes` after the last start |
+| claimed_at | timestamptz null | lock held by a running call; older than `lockMinutes` counts as dead |
+| updated_at | timestamptz | |
 
 ### 3.4 Apply directly
 
@@ -353,7 +365,7 @@ RLS is enabled on every table. Default deny. There is no admin policy anywhere.
 | contacts | only rows referenced by the user's own outreach messages or by jobs in the user's matches | service role | service role | service role |
 | job_matches | own | service role | own (`state` only) | own |
 | job_search_runs | own | own, through a function that checks plan limits | service role | none |
-| job_sync_runs | none (service role only) | service role | service role | none |
+| job_sync_runs, job_sync_state | none (service role only) | service role | service role | none |
 | direct_applications | own | own (through a function that checks plan limits and creates status `preparing`) | own: edit content while `ready_for_review`, approve, mark applied, cancel (through functions that validate transitions) | own while not `applied` |
 | outreach_messages | own | own (through a function; initial drafts are created by service code) | own, only while status is `draft` or `approved`, and only subject, body and allowed status transitions via a function | own, only `draft` |
 | gmail_connections | own row, excluding `refresh_token_encrypted` (use a view or column privileges) | service role | service role | own (through a service function) |
@@ -401,6 +413,7 @@ All functions below (except the two triggers) are executable by the **service ro
 - `claim_queued_search_runs(n)`, `claim_preparing_applications(n)`, `claim_due_outreach(n)`, `claim_pending_companies(n)`: use `FOR UPDATE SKIP LOCKED` for the Edge Functions.
 - `finalize_company_lookup(company_id, status)`: stores the lookup result and sets `jobs.route` for the company's jobs (`outreach` if a valid contact exists, else `direct_apply`; jobs stay `pending` on `error`).
 - `expire_pending_routes(max_hours)`, `refresh_stale_lookups(ttl_days)`, `recover_stuck_work(search_minutes, prepare_minutes)`: housekeeping called by the Cron functions. Messages stuck in `sending` are never retried automatically.
+- Global sync (migration 0014, service role only): `claim_sync_source(source, interval_minutes, lock_minutes)` locks a source and starts a sweep when due; `upsert_jobs(jobs jsonb)` inserts or refreshes jobs by (`source`, `source_job_id`) then `dedupe_hash` (an employer-board copy takes over an aggregator copy, never the reverse), links companies by domain, skips bad rows and returns counts; `record_sync_page(...)` adds a page to the run, retires missing jobs of a fully read board, moves the cursor and releases the lock; `expire_stale_jobs(days)` retires jobs no source returned for `days`.
 - `seed_dev_matches(user_id)`: development helper defined in `supabase/seed.sql` only.
 
 ### Feed view

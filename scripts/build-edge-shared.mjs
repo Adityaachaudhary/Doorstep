@@ -1,0 +1,101 @@
+// Copies the runtime-neutral job-source code from src/ into supabase/functions/_shared/jobs/ for the
+// Edge Functions (task T13). Deno cannot resolve the "@/" alias or extensionless imports, so imports are
+// rewritten: "@/..." to the local copy, "./x" to "./x.ts", "zod" to the npm: specifier at the version in
+// package.json. The generated files must not be edited by hand.
+//
+//   node scripts/build-edge-shared.mjs          write the copies
+//   node scripts/build-edge-shared.mjs --check  exit 1 if a copy is missing or out of date (run by tests)
+
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const OUT = join(ROOT, "supabase", "functions", "_shared", "jobs");
+
+/** Source file -> name of the copy. Add a file here when shared code starts to depend on it. */
+const FILES = {
+  "src/config/constants.ts": "constants.ts",
+  "src/config/job-boards.ts": "job-boards.ts",
+  "src/types/domain.ts": "domain.ts",
+  "src/lib/text.ts": "text.ts",
+  "src/lib/ai/retry.ts": "retry.ts",
+  "src/lib/jobs-sources/types.ts": "types.ts",
+  "src/lib/jobs-sources/normalize.ts": "normalize.ts",
+  "src/lib/jobs-sources/http.ts": "http.ts",
+  "src/lib/jobs-sources/greenhouse.ts": "greenhouse.ts",
+  "src/lib/jobs-sources/lever.ts": "lever.ts",
+  "src/lib/jobs-sources/adzuna.ts": "adzuna.ts",
+  "src/lib/jobs-sources/mock.ts": "mock.ts",
+  "src/lib/jobs-sources/dedupe.ts": "dedupe.ts",
+  "src/lib/jobs-sources/catalog.ts": "catalog.ts",
+  "src/lib/jobs-sources/sync.ts": "sync.ts",
+  "src/lib/jobs-sources/sync-store.ts": "sync-store.ts",
+};
+
+const ALIASES = Object.fromEntries(
+  Object.entries(FILES).map(([src, out]) => ["@/" + src.replace(/^src\//, "").replace(/\.ts$/, ""), out]),
+);
+
+function zodSpecifier() {
+  const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+  const version = pkg.dependencies?.zod;
+  if (!version || !/^\d+\.\d+\.\d+$/.test(version))
+    throw new Error("package.json must pin an exact zod version");
+  return `npm:zod@${version}`;
+}
+
+function rewrite(source, srcPath, zod) {
+  const dir = dirname(srcPath);
+  return source.replace(/(\bfrom\s+|\bimport\s+)"([^"]+)"/g, (match, lead, spec) => {
+    if (spec === "zod") return `${lead}"${zod}"`;
+    if (spec.startsWith("@/")) {
+      const out = ALIASES[spec];
+      if (!out) throw new Error(`${srcPath}: "${spec}" is not in the copied set; add it to FILES`);
+      return `${lead}"./${out}"`;
+    }
+    if (spec.startsWith("./") || spec.startsWith("../")) {
+      const target = join(dir, spec + ".ts").replaceAll("\\", "/");
+      const out = FILES[target];
+      if (!out) throw new Error(`${srcPath}: "${spec}" is not in the copied set; add it to FILES`);
+      return `${lead}"./${out}"`;
+    }
+    throw new Error(`${srcPath}: unsupported import "${spec}" (Edge Functions only get zod)`);
+  });
+}
+
+function build() {
+  const zod = zodSpecifier();
+  const outputs = new Map();
+  for (const [src, out] of Object.entries(FILES)) {
+    const text = readFileSync(join(ROOT, src), "utf8").replace(/\r\n/g, "\n");
+    const header = `// GENERATED from ${src} by scripts/build-edge-shared.mjs. Do not edit: change the source and rerun.\n`;
+    outputs.set(out, header + rewrite(text, src, zod));
+  }
+  return outputs;
+}
+
+const check = process.argv.includes("--check");
+const outputs = build();
+const problems = [];
+
+if (check) {
+  for (const [name, text] of outputs) {
+    const path = join(OUT, name);
+    const current = existsSync(path) ? readFileSync(path, "utf8").replace(/\r\n/g, "\n") : null;
+    if (current !== text) problems.push(current === null ? `missing ${name}` : `out of date ${name}`);
+  }
+  if (existsSync(OUT)) {
+    for (const name of readdirSync(OUT)) if (!outputs.has(name)) problems.push(`not generated ${name}`);
+  }
+  if (problems.length) {
+    console.error(
+      `Edge shared copies are stale (${problems.join(", ")}). Run: node scripts/build-edge-shared.mjs`,
+    );
+    process.exit(1);
+  }
+} else {
+  mkdirSync(OUT, { recursive: true });
+  for (const [name, text] of outputs) writeFileSync(join(OUT, name), text);
+  console.warn(`Wrote ${outputs.size} files to ${relative(ROOT, OUT)}`);
+}

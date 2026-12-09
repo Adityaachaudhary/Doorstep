@@ -272,6 +272,84 @@ def main():
     check("user cannot read suppression list", expect_error("select * from public.suppression_list"))
     check("user cannot read audit log", expect_error("select * from public.audit_log"))
 
+    # --- global job sync (T13, migration 0014)
+    check("user cannot read sync state", expect_error("select * from public.job_sync_state"))
+    check("user cannot call upsert_jobs", expect_error("select public.upsert_jobs('[]'::jsonb)"))
+    check("user cannot claim a sync source", expect_error("select * from public.claim_sync_source('greenhouse', 180, 5)"))
+    as_role("service_role")
+
+    def sync_job(source, kind, job_id, title, board, domain="acme.example", work_mode="remote"):
+        return {
+            "source": source, "source_kind": kind, "source_job_id": job_id, "company_name": "Acme",
+            "company_domain": domain, "title": title, "location": "Remote", "country": None,
+            "work_mode": work_mode, "job_type": "full_time", "experience_level": None,
+            "description": "Build things.", "apply_url": "https://acme.example/jobs/" + job_id,
+            "posted_at": "2026-12-01T00:00:00Z", "dedupe_hash": "sync-" + title, "raw": {"board": board, "id": job_id},
+        }
+
+    def upsert(rows):
+        import json
+        cur.execute("select public.upsert_jobs(%s::jsonb)", (json.dumps(rows),))
+        return cur.fetchone()[0]
+
+    cur.execute("select cursor, run_id from public.claim_sync_source('greenhouse', 180, 5)")
+    claimed = cur.fetchall()
+    check("first claim starts a sweep", len(claimed) == 1 and claimed[0][0] is None and claimed[0][1] is not None)
+    sweep_run = claimed[0][1]
+    cur.execute("select count(*) from public.claim_sync_source('greenhouse', 180, 5)")
+    check("a claimed source cannot be claimed twice", cur.fetchone()[0] == 0)
+
+    # an old job on board acme that this sweep will not see
+    upsert([sync_job("greenhouse", "ats_public", "old-1", "Old Role", "acme")])
+    cur.execute("update public.jobs set fetched_at = now() - interval '1 day' where source_job_id = 'old-1'")
+
+    page = [sync_job("greenhouse", "ats_public", "g1", "Analyst", "acme"),
+            sync_job("greenhouse", "ats_public", "g2", "Engineer", "acme"),
+            sync_job("greenhouse", "ats_public", "g3", "Bad Mode", "acme", work_mode="on_the_moon")]
+    first = upsert(page)
+    check("upsert inserts new jobs and skips a bad row", first == {"inserted": 2, "updated": 0, "skipped": 1})
+    cur.execute("select count(*) from public.jobs where source = 'greenhouse' and source_job_id in ('g1','g2')")
+    count_after_first = cur.fetchone()[0]
+    second = upsert(page)
+    cur.execute("select count(*) from public.jobs where source = 'greenhouse' and source_job_id in ('g1','g2')")
+    check("rerun is idempotent (updates, no new rows)",
+          second == {"inserted": 0, "updated": 2, "skipped": 1} and cur.fetchone()[0] == count_after_first == 2)
+    cur.execute("select count(*) from public.companies where domain = 'acme.example'")
+    check("company created once by domain", cur.fetchone()[0] == 1)
+    cur.execute("select count(*) from public.jobs j join public.companies c on c.id = j.company_id where j.source_job_id = 'g1' and c.domain = 'acme.example'")
+    check("job linked to its company", cur.fetchone()[0] == 1)
+
+    aggregator = upsert([sync_job("adzuna", "api", "a1", "Analyst", None, domain=None)])
+    check("aggregator copy of an employer-board job is skipped", aggregator["skipped"] == 1)
+    upsert([sync_job("adzuna", "api", "a2", "Designer", None, domain=None)])
+    taken = upsert([sync_job("lever", "ats_public", "l1", "Designer", "acme-lever")])
+    cur.execute("select source, source_job_id from public.jobs where dedupe_hash = 'sync-Designer'")
+    check("employer-board copy takes over an aggregator row",
+          taken["updated"] == 1 and cur.fetchone() == ("lever", "l1"))
+
+    cur.execute("select public.record_sync_page('greenhouse', '1', false, 3, 2, 0, 1, 'board x: http_404', 'acme')")
+    check("finished board retires the job it did not see", cur.fetchone()[0] == 1)
+    cur.execute("select is_active from public.jobs where source_job_id = 'old-1'")
+    old_active = cur.fetchone()[0]
+    cur.execute("select count(*) from public.jobs where source_job_id in ('g1','g2') and is_active")
+    check("seen jobs stay active, missing job inactive", old_active is False and cur.fetchone()[0] == 2)
+    cur.execute("select cursor, claimed_at from public.job_sync_state where source = 'greenhouse'")
+    check("cursor saved and lock released", cur.fetchone() == ("1", None))
+    cur.execute("select cursor from public.claim_sync_source('greenhouse', 180, 5)")
+    check("next call continues from the cursor", cur.fetchone()[0] == "1")
+    cur.execute("select public.record_sync_page('greenhouse', null, true, 1, 0, 1, 0, null, null)")
+    cur.execute("select fetched, inserted, updated, errors, deactivated, error_summary, finished_at is not null from public.job_sync_runs where id = %s", (sweep_run,))
+    check("run summary stored", cur.fetchone() == (4, 2, 1, 1, 1, "board x: http_404", True))
+    cur.execute("select count(*) from public.claim_sync_source('greenhouse', 180, 5)")
+    check("next sweep waits for the interval", cur.fetchone()[0] == 0)
+    cur.execute("select count(*) from public.claim_sync_source('lever', 180, 5)")
+    check("other sources are claimed independently", cur.fetchone()[0] == 1)
+
+    cur.execute("update public.jobs set fetched_at = now() - interval '40 days' where source_job_id = 'g2'")
+    cur.execute("select public.expire_stale_jobs(30)")
+    check("stale jobs expire", cur.fetchone()[0] == 1)
+    as_role("postgres")
+
     conn.rollback()
     server.cleanup()
     print()

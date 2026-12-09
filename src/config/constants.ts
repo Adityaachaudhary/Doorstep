@@ -111,6 +111,21 @@ export const JOB_SOURCES = {
   maxDescriptionChars: 20_000,
 } as const;
 
+/**
+ * Scheduled global job sync (task T13, Architecture.md 5.3). Cron calls `sync-jobs` every 10 minutes; each
+ * call reads one page (one company board) per crawl source, so a call stays far inside the Edge Function
+ * CPU limit. A full pass over every board is a "sweep"; a new sweep starts once the last one is this old.
+ */
+export const JOB_SYNC = {
+  sweepIntervalMinutes: 180,
+  /** A source claimed by a call that died is free again after this long. */
+  lockMinutes: 5,
+  /** Jobs sent to the database in one upsert call. */
+  upsertBatchSize: 200,
+  /** Jobs no source has returned for this long are marked inactive (covers search-only sources too). */
+  staleAfterDays: 30,
+} as const;
+
 /** ATS resume check (task T11). */
 export const ATS = {
   /** Checks a user may start per minute (rules.md: ATS checks are rate limited). */

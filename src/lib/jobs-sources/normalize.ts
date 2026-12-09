@@ -1,4 +1,4 @@
-import { normalizeText } from "@/lib/utils";
+import { normalizeText } from "@/lib/text";
 import type { ExperienceLevel, JobType, WorkMode } from "@/types/domain";
 
 /** sha-256 hex using Web Crypto (runs on Node, Deno and edge runtimes). */

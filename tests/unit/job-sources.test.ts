@@ -99,7 +99,8 @@ describe("Greenhouse", () => {
     expect(calls[0]!.url).toBe("https://boards-api.greenhouse.io/v1/boards/groww/jobs?content=true");
     expect(calls[0]!.headers["User-Agent"]).toMatch(/^Doorstep\/1\.0/);
     const second = await source.crawl!({ cursor: first.nextCursor });
-    expect(second).toEqual({ jobs: [], nextCursor: undefined });
+    expect(first.completedScope).toBe("groww");
+    expect(second).toEqual({ jobs: [], nextCursor: undefined, completedScope: "stripe" });
   });
 
   it("skips a removed board without stopping the crawl", async () => {
@@ -159,8 +160,11 @@ describe("Lever", () => {
     const first = await source.crawl!({});
     expect(first.jobs).toHaveLength(100);
     expect(first.nextCursor).toBe("0:100");
+    expect(first.completedScope).toBeUndefined(); // board not finished yet
     const second = await source.crawl!({ cursor: first.nextCursor });
     expect(second.nextCursor).toBe("1:0");
+    expect(second.completedScope).toBe("cred");
+    expect(second.jobs[0]!.raw).toEqual({ board: "cred", id: expect.any(String) });
     expect(calls[1]!.url).toBe("https://api.lever.co/v0/postings/cred?mode=json&skip=100&limit=100");
     const { impl: eu, calls: euCalls } = fakeFetch([{ status: 200, body: [] }]);
     await createLeverSource({

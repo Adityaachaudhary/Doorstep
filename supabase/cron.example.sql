@@ -24,4 +24,5 @@ select cron.schedule('run-job-search',      '* * * * *',   $$select public.invok
 select cron.schedule('lookup-contacts',     '* * * * *',   $$select public.invoke_edge_function('lookup-contacts')$$);
 select cron.schedule('prepare-application', '* * * * *',   $$select public.invoke_edge_function('prepare-application')$$);
 select cron.schedule('send-outreach',       '*/5 * * * *', $$select public.invoke_edge_function('send-outreach')$$);
-select cron.schedule('sync-jobs',           '0 */3 * * *', $$select public.invoke_edge_function('sync-jobs')$$);
+-- sync-jobs reads one board per source per call (T13); a full sweep takes about 10 calls and repeats every 3 hours.
+select cron.schedule('sync-jobs',           '*/10 * * * *', $$select public.invoke_edge_function('sync-jobs')$$);

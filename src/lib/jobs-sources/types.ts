@@ -36,6 +36,12 @@ export interface JobPage {
   errors?: number;
   /** Short reasons for those failures, such as "board stripe: http_404". Never response bodies. */
   errorSummary?: string[];
+  /**
+   * Set by crawl sources when this page finished reading one company board without errors: the board
+   * token, which the job's `raw.board` also holds. The sync then marks that board's jobs it did not see
+   * in this sweep as inactive (task T13). Left out when the board failed, so no job is wrongly retired.
+   */
+  completedScope?: string;
 }
 
 export interface JobSource {

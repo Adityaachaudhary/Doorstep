@@ -82,7 +82,7 @@ export function normalizeLeverPosting(raw: unknown, board: JobBoard): Normalized
     description: text,
     applyUrl,
     postedAt: toDate(p.createdAt),
-    raw: { site: board.token, id: p.id },
+    raw: { board: board.token, id: p.id },
   };
 }
 
@@ -115,8 +115,9 @@ export function createLeverSource(opts: { boards: JobBoard[]; http: SourceHttpOp
           .map((raw) => normalizeLeverPosting(raw, board))
           .filter((j): j is NormalizedJob => j !== null);
         // A full page means there may be more postings on this board.
-        const nextCursor = body.length >= pageSize ? `${index}:${skip + pageSize}` : nextBoard;
-        return { jobs, nextCursor };
+        const more = body.length >= pageSize;
+        const nextCursor = more ? `${index}:${skip + pageSize}` : nextBoard;
+        return { jobs, nextCursor, ...(more ? {} : { completedScope: board.token }) };
       } catch (error) {
         const reason = error instanceof z.ZodError ? "bad_shape" : failureReason(error);
         return {

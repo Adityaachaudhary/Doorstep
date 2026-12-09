@@ -85,7 +85,7 @@ export function createGreenhouseSource(opts: { boards: JobBoard[]; http: SourceH
         const jobs = body.jobs
           .map((raw) => normalizeGreenhouseJob(raw, board))
           .filter((j): j is NormalizedJob => j !== null);
-        return { jobs, nextCursor };
+        return { jobs, nextCursor, completedScope: board.token };
       } catch (error) {
         const reason = error instanceof z.ZodError ? "bad_shape" : failureReason(error);
         return { jobs: [], nextCursor, errors: 1, errorSummary: [`board ${board.token}: ${reason}`] };

@@ -1,0 +1,154 @@
+// GENERATED from src/config/constants.ts by scripts/build-edge-shared.mjs. Do not edit: change the source and rerun.
+/** Caps, spacing, TTLs, scoring weights and file limits. No magic numbers elsewhere (docs/rules.md section 4). */
+
+export const FILE_LIMITS = {
+  maxUploadBytes: 5 * 1024 * 1024,
+  resumeMimeTypes: [
+    "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ],
+  linkedinMimeTypes: ["application/pdf", "application/zip", "text/csv"],
+} as const;
+
+export const OUTREACH = {
+  defaultDailySendCap: 15,
+  maxDailySendCap: 200,
+  minSpacingMinutes: 4,
+  /** Hour of day (UTC) when the next sending window opens once a day is full. */
+  sendWindowStartHourUtc: 9,
+  draftMaxWords: 150,
+  followupAfterDays: 5, // V1.1
+} as const;
+
+export const CONTACTS = {
+  lookupTtlDays: 30,
+  lookupsPerDay: 200,
+  routePendingMaxHours: 24,
+} as const;
+
+export const JOB_SEARCH = {
+  minMatchScore: 35,
+  maxQueriesPerRun: 8,
+  queryCacheHours: 6,
+  runStuckMinutes: 15,
+  pageSize: 25,
+} as const;
+
+/** Relevance score weights. They must add up to 100 (checked in tests). */
+export const MATCH_WEIGHTS = {
+  title: 35,
+  skills: 25,
+  location: 15,
+  workMode: 5,
+  jobType: 5,
+  experience: 5,
+  recency: 10,
+} as const;
+
+export const PREPARATION = {
+  stuckAfterMinutes: 10,
+  maxJobDescriptionChars: 12000,
+  maxResumeChars: 20000,
+} as const;
+
+export const NOTIFICATIONS = {
+  /** Most recent notifications shown in the top bar bell. */
+  bellLimit: 10,
+} as const;
+
+/** LLM call budgets (docs/rules.md section 8). */
+export const AI = {
+  timeoutMs: 45_000,
+  /** Total tries for HTTP 429 and 5xx responses. Timeouts are not retried, to keep latency bounded. */
+  maxTries: 3,
+  backoffBaseMs: 500,
+  defaultMaxTokens: 2000,
+  defaultTemperature: 0.3,
+  jsonTemperature: 0.1,
+} as const;
+
+/** Onboarding step 1 limits (task T07). */
+export const PREFERENCES = {
+  /** Also the TagInput default. */
+  maxTags: 15,
+  maxTagLength: 80,
+  maxWorkAuthorizationLength: 120,
+} as const;
+
+/** LinkedIn import (task T10). */
+export const LINKEDIN_IMPORT = {
+  /** Same 5 MB cap as resumes; the export ZIP with only profile files is a few kilobytes. */
+  maxUploadBytes: 5 * 1024 * 1024,
+  maxUrlLength: 300,
+} as const;
+
+/** Resume text extraction and structuring (task T09). */
+export const RESUME_PARSING = {
+  /** Stored and sent to the model; a long resume is about 15,000 characters. */
+  maxTextChars: 30_000,
+  /** Fewer letters than this means a scanned image or an empty file. */
+  minLetters: 50,
+  maxPdfPages: 10,
+  /** Shortest text accepted from the paste box. */
+  minPastedChars: 100,
+  structureMaxTokens: 4000,
+} as const;
+
+/** Job source adapters (task T12, docs/rules.md sections 7 and 17). */
+export const JOB_SOURCES = {
+  /** Per HTTP request. */
+  timeoutMs: 20_000,
+  /** Tries per request, counting the first; only 429 and 5xx are retried. */
+  maxTries: 3,
+  retryBaseDelayMs: 2_000,
+  /** Pause the caller (sync or search) keeps between two requests to the same source. */
+  politeDelayMs: 1_000,
+  /** Lever returns at most this many postings per request; we page through the rest. */
+  leverPageSize: 100,
+  /** Adzuna results per request and the most pages read for one query. */
+  adzunaPageSize: 50,
+  adzunaMaxPages: 3,
+  /** Stored description length; longer postings are cut. */
+  maxDescriptionChars: 20_000,
+} as const;
+
+/**
+ * Scheduled global job sync (task T13, Architecture.md 5.3). Cron calls `sync-jobs` every 10 minutes; each
+ * call reads one page (one company board) per crawl source, so a call stays far inside the Edge Function
+ * CPU limit. A full pass over every board is a "sweep"; a new sweep starts once the last one is this old.
+ */
+export const JOB_SYNC = {
+  sweepIntervalMinutes: 180,
+  /** A source claimed by a call that died is free again after this long. */
+  lockMinutes: 5,
+  /** Jobs sent to the database in one upsert call. */
+  upsertBatchSize: 200,
+  /** Jobs no source has returned for this long are marked inactive (covers search-only sources too). */
+  staleAfterDays: 30,
+} as const;
+
+/** ATS resume check (task T11). */
+export const ATS = {
+  /** Checks a user may start per minute (rules.md: ATS checks are rate limited). */
+  perMinute: 5,
+  /** Keywords taken from a job posting for the coverage check. */
+  maxJobKeywords: 15,
+  /** Job posting text read for keywords and sent to the model. */
+  jobTextMaxChars: 12_000,
+  /** Coverage at or above this share of job keywords earns full points. */
+  fullCoverage: 0.7,
+  /** Jobs offered in the "compare with a job" list. */
+  jobChoices: 50,
+  maxSuggestions: 5,
+  maxSuggestionChars: 300,
+  suggestionsMaxTokens: 1200,
+} as const;
+
+/** Resume storage (task T08). V1 keeps one resume: a new upload replaces the old one (D-031). */
+export const RESUMES = {
+  /** Upper bound for listing; normally there is one row, more only if removing an old one failed. */
+  listLimit: 5,
+  /** Signed download links are short-lived (docs/rules.md section 10). */
+  signedUrlSeconds: 60,
+  maxFileNameLength: 100,
+} as const;

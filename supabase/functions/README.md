@@ -9,5 +9,9 @@ process small batches, log a summary without personal data.
 Deploy: `supabase functions deploy <name>` and set secrets with `supabase secrets set CRON_SECRET=... GROQ_API_KEY=...`.
 Schedules: see `supabase/cron.example.sql`.
 
-Shared TypeScript from `src/` cannot be imported with the `@/` alias in Deno. Copy runtime-neutral logic
-(for example scoring) into a shared module here and note it in docs/Memory.md.
+Shared TypeScript from `src/` cannot be imported with the `@/` alias in Deno. `_shared/jobs/` is GENERATED from
+`src/` by `node scripts/build-edge-shared.mjs` (never edit it by hand; a unit test fails when it is stale). Add a
+source file to the generator's list when an Edge Function needs it.
+
+`sync-jobs` (T13) is built: secrets `CRON_SECRET`, `JOB_SOURCES_ENABLED`, `APP_URL`, optional `ADZUNA_*`; deploy with
+`supabase functions deploy sync-jobs --no-verify-jwt` (it checks `x-cron-secret` itself).

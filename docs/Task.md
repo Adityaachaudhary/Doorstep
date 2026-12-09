@@ -28,7 +28,8 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T10 | Done | 2026-12-08: URL input through the gated provider (disabled, explained, falls back), profile PDF, data export (ZIP or CSV, read by code, no AI) and paste; LinkedIn editor; merge with conflict answers (onboarding step 4); `search_profile` saved on confirm and regenerated on every later change. Migration 0012 (`profile_choices`) |
 | T11 | Done | 2026-12-09: deterministic ATS score (contact, sections, length, formatting, keywords against target roles or a job from the feed), optional AI suggestions, report under Profile > ATS check, monthly plan limit enforced in the database (migration 0013 `consume_usage`) |
 | T12 | Done | 2026-12-09: Greenhouse and Lever public job-board adapters (14 company boards in `src/config/job-boards.ts`), Adzuna search adapter (off until keys are set), shared HTTP helper (timeout, retries on 429 and 5xx, honest user agent), cross-source dedupe, recorded fixtures. Source terms in `Memory.md` (D-035). Schema and RLS were already built in T03 |
-| T13 to T15 | Stub | Edge Function stubs; the matching logic (`search-profile`, `score`, `categorize`) is built and tested; database functions are done |
+| T13 | Done (code) | 2026-12-09: `sync-jobs` Edge Function with resumable sweeps (one board per source per call), migration 0014 (`job_sync_state`, `upsert_jobs`, `claim_sync_source`, `record_sync_page`, `expire_stale_jobs`), shared code generated into `supabase/functions/_shared/jobs`. Checked end to end on a local Postgres with the real boards. Not yet applied to the hosted project: migration 0014, deploy and Cron wait for the founder (see `Memory.md`) |
+| T14 to T15 | Stub | Edge Function stubs; the matching logic (`search-profile`, `score`, `categorize`) is built and tested; database functions are done |
 | T16 | Built | Feed with tabs, filters (server-rendered GET form), URL state, pagination (offset for now; upgrade to keyset in this task), save and hide |
 | T17 | Built | Job detail; its buttons call stub actions |
 | T18 to T19 | Stub | Planned screens and action signatures in `src/server/actions/later.ts`; database transitions are done |
@@ -141,7 +142,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Acceptance: adapters return `NormalizedJob`; duplicates across sources merge; rate limiting and error handling per `rules.md`; nothing writes jobs except service code.
 - Out of scope: scheduling, scoring.
 
-### [ ] T13. Global job sync (M)
+### [x] T13. Global job sync (M)
 - Depends on: T12
 - Follow: `Architecture.md` 5.3 and 9
 - Deliverables: `sync-jobs` Edge Function; Cron schedule; upsert and inactive handling; `job_sync_runs` logging; failure isolation per source.
