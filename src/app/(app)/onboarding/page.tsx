@@ -2,25 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PreferencesForm } from "@/components/features/onboarding/preferences-form";
 import { ONBOARDING_STEPS, Stepper } from "@/components/features/onboarding/stepper";
-import { PlannedScreen } from "@/components/features/planned-screen";
 import { LinkedInSection } from "@/components/features/linkedin/linkedin-section";
+import { SearchProgress } from "@/components/features/job-search/search-progress";
 import { ProfileReviewSection } from "@/components/features/onboarding/profile-review-section";
 import { ResumeSection } from "@/components/features/resume/resume-section";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { cn } from "@/lib/utils";
 import { requireUser } from "@/server/services/auth";
+import { loadSearchOverview } from "@/server/services/job-search";
 import { getOnboardingData } from "@/server/services/onboarding";
 
 export const metadata: Metadata = { title: "Set up your profile" };
-
-const STEP_COPY: Record<number, { title: string; taskId: string; description: string }> = {
-  5: {
-    title: "Finding jobs for you",
-    taskId: "T14",
-    description: "Doorstep searches job sources and ranks matches. You can leave this page while it runs.",
-  },
-};
 
 export default async function OnboardingPage({ searchParams }: { searchParams: Promise<{ step?: string }> }) {
   const user = await requireUser();
@@ -32,7 +25,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   const step =
     parsed >= 1 && parsed <= ONBOARDING_STEPS.length ? parsed : (status.nextStep ?? ONBOARDING_STEPS.length);
 
-  const copy = STEP_COPY[step];
+  const searchOverview = step === 5 ? await loadSearchOverview(user.id) : null;
 
   return (
     <>
@@ -91,21 +84,9 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
         </div>
       ) : step === 4 ? (
         <ProfileReviewSection userId={user.id} />
-      ) : copy ? (
-        <PlannedScreen
-          title={copy.title}
-          taskId={copy.taskId}
-          description={copy.description}
-          action={
-            <Link
-              href={`/onboarding?step=${Math.min(step + 1, ONBOARDING_STEPS.length)}`}
-              className={cn(buttonVariants({ variant: "secondary" }))}
-            >
-              Continue
-            </Link>
-          }
-        />
-      ) : null}
+      ) : (
+        <SearchProgress overview={searchOverview} hasCompletedSearch={status.completed.includes(5)} />
+      )}
     </>
   );
 }

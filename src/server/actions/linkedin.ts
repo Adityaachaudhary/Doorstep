@@ -19,6 +19,7 @@ import {
   saveLinkedInDetails,
   type LinkedInDetails,
 } from "@/server/services/linkedin";
+import { startFirstSearch } from "@/server/services/job-search";
 import { confirmSearchProfile, refreshSearchProfile } from "@/server/services/search-profile";
 
 const idSchema = z.string().uuid();
@@ -130,6 +131,8 @@ export async function confirmSearchProfileAction(choices: unknown): Promise<Acti
     const parsed = profileChoicesSchema.safeParse(choices ?? {});
     if (!parsed.success) return fail("VALIDATION", "Choose which value to use for each difference.");
     await confirmSearchProfile(userId, parsed.data);
+    // PRD 7.3: the first job search starts by itself once the profile is confirmed (task T14).
+    await startFirstSearch(userId);
     revalidatePath("/onboarding");
     revalidatePath("/profile");
     revalidatePath("/dashboard");

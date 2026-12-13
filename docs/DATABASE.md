@@ -183,6 +183,7 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | user_id | uuid FK | |
 | status | search_run_status | |
 | trigger | text | `onboarding`, `manual`, `scheduled` |
+| stage | text null | `searching` or `matching` while running, shown on the progress screen (migration 0015) |
 | query | jsonb | the queries used |
 | jobs_found | int | |
 | matches_created | int | |
@@ -209,6 +210,14 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | last_sweep_started_at, last_sweep_finished_at | timestamptz null | the next sweep starts `sweepIntervalMinutes` after the last start |
 | claimed_at | timestamptz null | lock held by a running call; older than `lockMinutes` counts as dead |
 | updated_at | timestamptz | |
+
+**job_query_cache** (which source queries ran recently; service role only, migration 0015)
+| Column | Type | Notes |
+|---|---|---|
+| source | text | adapter id; primary key with `query_hash` |
+| query_hash | text | SHA-256 of the normalised query |
+| fetched_at | timestamptz | an identical query within `JOB_SEARCH.queryCacheHours` is not sent again |
+| job_count | int | |
 
 ### 3.4 Apply directly
 
@@ -344,7 +353,7 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 
 - `jobs`: GIN on `search_vector`; btree on `posted_at desc`; unique on `dedupe_hash`; unique on (`source`, `source_job_id`); btree on (`route`), (`work_mode`), (`job_type`), (`experience_level`), (`country`).
 - `job_matches`: (`user_id`, `state`, `score desc`); (`user_id`, `matched_at desc`).
-- `job_search_runs`: (`status`, `started_at`); (`user_id`, `started_at desc`).
+- `job_search_runs`: (`status`, `started_at`); (`user_id`, `started_at desc`); partial unique on (`user_id`) where `status` in (`queued`, `running`): one active run per user (migration 0015).
 - `companies`: unique `domain`; (`contact_lookup_status`).
 - `contacts`: unique (`company_id`, `email`); btree on `email`.
 - `outreach_messages`: (`user_id`, `status`, `scheduled_for`); (`contact_id`); unique `idempotency_key`.
@@ -365,7 +374,7 @@ RLS is enabled on every table. Default deny. There is no admin policy anywhere.
 | contacts | only rows referenced by the user's own outreach messages or by jobs in the user's matches | service role | service role | service role |
 | job_matches | own | service role | own (`state` only) | own |
 | job_search_runs | own | own, through a function that checks plan limits | service role | none |
-| job_sync_runs, job_sync_state | none (service role only) | service role | service role | none |
+| job_sync_runs, job_sync_state, job_query_cache | none (service role only) | service role | service role | none |
 | direct_applications | own | own (through a function that checks plan limits and creates status `preparing`) | own: edit content while `ready_for_review`, approve, mark applied, cancel (through functions that validate transitions) | own while not `applied` |
 | outreach_messages | own | own (through a function; initial drafts are created by service code) | own, only while status is `draft` or `approved`, and only subject, body and allowed status transitions via a function | own, only `draft` |
 | gmail_connections | own row, excluding `refresh_token_encrypted` (use a view or column privileges) | service role | service role | own (through a service function) |
@@ -404,7 +413,8 @@ All functions below (except the two triggers) are executable by the **service ro
 
 - `handle_new_user()` trigger on `auth.users` insert: creates `profiles` and `candidate_profiles`.
 - `set_updated_at()` trigger on mutable tables.
-- `request_job_search(trigger)`: checks plan limit, inserts a queued `job_search_runs` row, and increments usage.
+- `request_job_search(user_id, trigger, limit, query)` (migration 0015): returns the user's active run if there is one (not counted again); otherwise inserts a queued run and, for `onboarding` and `manual`, counts it with `consume_usage(..., 'job_searches', limit)`. Returns null (and keeps nothing) when the plan limit is reached. `scheduled` runs are not counted.
+- Per-user search (migration 0015, service role only): `get_search_input(user_id)` (search profile and preferences), `set_search_run_stage(run_id, stage)`, `query_cache_fresh(source, hash, minutes)` and `record_query_cache(source, hash, count)`, `search_candidate_jobs(terms text[], limit, max_age_days)` (full-text match of any term over active jobs posted within the age or undated, best rank first, description cut to 4,000 characters), `save_job_matches(run_id, matches jsonb)` (new matches inserted; an existing match keeps its state and gets the new score; returns the number inserted), `finish_job_search_run(run_id, status, jobs_found, matches_created, query, error_code)` (stores the result and adds a `jobs_ready` or `search_failed` notification; a failed run is refunded with `refund_search_usage(run_id)`; a scheduled run with no new matches sends nothing), `recover_stuck_search_runs(minutes)` (fails and refunds runs stuck in `running`; `recover_stuck_work` now uses it), `queue_scheduled_searches(hours, batch)` (queues a `scheduled` run for users with a ready search profile and no run in `hours`).
 - `create_direct_application(job_id, resume_id)`: checks that the job's route is `direct_apply`, checks plan limit, inserts the row with status `preparing` and stores the `resume_snapshot` copy (also refreshed when a failed or cancelled application is prepared again).
 - `approve_direct_application(id)` and `mark_applied(id)`: validate the transition and ownership.
 - `approve_outreach(message_id)`: described in Section 5.

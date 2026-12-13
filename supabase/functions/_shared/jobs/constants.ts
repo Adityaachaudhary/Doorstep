@@ -32,6 +32,23 @@ export const JOB_SEARCH = {
   queryCacheHours: 6,
   runStuckMinutes: 15,
   pageSize: 25,
+  /** Pages read from a query source (Adzuna) for one query. */
+  maxSourcePages: 3,
+  /** Jobs from the shared table scored for one user per run, best text match first (task T14). */
+  candidateLimit: 500,
+  /** Older postings are not offered to a new search. */
+  maxCandidateAgeDays: 60,
+  /** Most matches saved by one run; the best scores win. */
+  maxMatchesPerRun: 200,
+  /** Queued runs one `run-job-search` call processes (Cron calls it every minute). */
+  runsPerCall: 3,
+  /** Scheduled refresh: a user's search is repeated once the last one started this long ago. */
+  scheduledRefreshHours: 24,
+  scheduledBatch: 50,
+  /** How often the progress screen asks for news while a search runs. */
+  pollMs: 3_000,
+  /** Manual "Refresh jobs" presses per minute (on top of the monthly plan limit). */
+  refreshPerMinute: 3,
 } as const;
 
 /** Relevance score weights. They must add up to 100 (checked in tests). */

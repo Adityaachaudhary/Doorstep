@@ -28,8 +28,9 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T10 | Done | 2026-12-08: URL input through the gated provider (disabled, explained, falls back), profile PDF, data export (ZIP or CSV, read by code, no AI) and paste; LinkedIn editor; merge with conflict answers (onboarding step 4); `search_profile` saved on confirm and regenerated on every later change. Migration 0012 (`profile_choices`) |
 | T11 | Done | 2026-12-09: deterministic ATS score (contact, sections, length, formatting, keywords against target roles or a job from the feed), optional AI suggestions, report under Profile > ATS check, monthly plan limit enforced in the database (migration 0013 `consume_usage`) |
 | T12 | Done | 2026-12-09: Greenhouse and Lever public job-board adapters (14 company boards in `src/config/job-boards.ts`), Adzuna search adapter (off until keys are set), shared HTTP helper (timeout, retries on 429 and 5xx, honest user agent), cross-source dedupe, recorded fixtures. Source terms in `Memory.md` (D-035). Schema and RLS were already built in T03 |
-| T13 | Done (code) | 2026-12-09: `sync-jobs` Edge Function with resumable sweeps (one board per source per call), migration 0014 (`job_sync_state`, `upsert_jobs`, `claim_sync_source`, `record_sync_page`, `expire_stale_jobs`), shared code generated into `supabase/functions/_shared/jobs`. Checked end to end on a local Postgres with the real boards. Not yet applied to the hosted project: migration 0014, deploy and Cron wait for the founder (see `Memory.md`) |
-| T14 to T15 | Stub | Edge Function stubs; the matching logic (`search-profile`, `score`, `categorize`) is built and tested; database functions are done |
+| T13 | Done (code) | 2026-12-09: `sync-jobs` Edge Function with resumable sweeps (one board per source per call), migration 0014 (`job_sync_state`, `upsert_jobs`, `claim_sync_source`, `record_sync_page`, `expire_stale_jobs`), shared code generated into `supabase/functions/_shared/jobs`. Checked end to end on a local Postgres with the real boards. Migration 0014 is on the hosted project; function secrets, deploy and Cron wait for the founder (see `Memory.md`) |
+| T14 | Done (code) | 2026-12-09: `run-job-search` Edge Function (recover stuck runs, queue scheduled refreshes, claim up to 3 runs, search sources with a query cache, score, save matches, notify), migration 0015, onboarding step 5 progress screen, Refresh on the jobs page with plan limits. Checked end to end on a local Postgres with 3,241 real jobs. Migration 0015 is on the hosted project; function secrets, deploy and Cron wait for the founder (see `Memory.md`) |
+| T15 | Stub | Edge Function stub; `categorize` logic is built and tested; database functions are done |
 | T16 | Built | Feed with tabs, filters (server-rendered GET form), URL state, pagination (offset for now; upgrade to keyset in this task), save and hide |
 | T17 | Built | Job detail; its buttons call stub actions |
 | T18 to T19 | Stub | Planned screens and action signatures in `src/server/actions/later.ts`; database transitions are done |
@@ -149,7 +150,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Acceptance: a failing source does not stop others; rerun is idempotent; run summary stored.
 - Out of scope: per-user search.
 
-### [ ] T14. Per-user job search, scoring and progress screen (L)
+### [x] T14. Per-user job search, scoring and progress screen (L)
 - Depends on: T10, T12
 - Follow: `Architecture.md` 5.3 and 5.4, `appflow.md` 3 and 5, `DATABASE.md` 7
 - Deliverables: `request_job_search()` function with plan limit check; `run-job-search` Edge Function with queue claim; query builder from `search_profile`; source search calls with short-term caching of identical queries; deterministic scoring with weights in `config/constants.ts`; `job_matches` creation; onboarding step 5 progress screen; refresh button logic with limits; scheduled refresh; notification when ready.

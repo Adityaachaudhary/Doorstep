@@ -31,8 +31,3 @@ export async function createOutreachDraftAction(_jobId: string): Promise<ActionR
 export async function approveOutreachAction(_id: string): Promise<ActionResult<null>> {
   return notBuilt("T21");
 }
-
-/** T14: queue a job search run (plan limit check, then request_job_search). */
-export async function requestJobSearchAction(): Promise<ActionResult<{ runId: string }>> {
-  return notBuilt("T14");
-}

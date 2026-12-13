@@ -262,7 +262,8 @@ def main():
     check("claim queued search run", cur.fetchone()[0] == 1)
     cur.execute("select public.increment_usage(%s,'job_searches')", (u1,))
     cur.execute("select public.increment_usage(%s,'job_searches',2)", (u1,))
-    check("usage increments", cur.fetchone()[0] == 3)
+    # 1 from the manual search above (0015 counts it) + 1 + 2
+    check("usage increments", cur.fetchone()[0] == 4)
 
     # --- gmail token never readable by the user
     cur.execute("insert into public.gmail_connections (user_id, google_email, refresh_token_encrypted) values (%s,'a@x.test','v1.x.y')", (u1,))
@@ -348,6 +349,108 @@ def main():
     cur.execute("update public.jobs set fetched_at = now() - interval '40 days' where source_job_id = 'g2'")
     cur.execute("select public.expire_stale_jobs(30)")
     check("stale jobs expire", cur.fetchone()[0] == 1)
+    as_role("postgres")
+
+    # --- per-user job search (T14, migration 0015)
+    as_role("authenticated", u2)
+    check("user cannot queue a search directly", expect_error("select public.request_job_search(%s,'manual',10)", (u2,)))
+    check("user cannot read candidate jobs function", expect_error("select * from public.search_candidate_jobs('{analyst}', 10, 60)"))
+    check("user cannot save matches", expect_error("select public.save_job_matches(%s, '[]'::jsonb)", (u2,)))
+    check("user cannot read the query cache", expect_error("select * from public.job_query_cache"))
+    as_role("service_role")
+
+    def usage(uid):
+        cur.execute("select coalesce(sum(count),0) from public.usage_counters where user_id=%s and metric='job_searches'", (uid,))
+        return cur.fetchone()[0]
+
+    cur.execute("select public.request_job_search(%s,'onboarding',1)", (u2,))
+    s1 = cur.fetchone()[0]
+    check("first search queued and counted", s1 is not None and usage(u2) == 1)
+    check("only one active search per user",
+          expect_error("insert into public.job_search_runs (user_id, trigger) values (%s,'manual')", (u2,)))
+    cur.execute("select public.request_job_search(%s,'manual',1)", (u2,))
+    check("asking again while active returns the same run, not counted", cur.fetchone()[0] == s1 and usage(u2) == 1)
+
+    cur.execute("select id from public.claim_queued_search_runs(10) where user_id=%s", (u2,))
+    check("search claimed", cur.fetchone()[0] == s1)
+    cur.execute("select public.set_search_run_stage(%s,'matching')", (s1,))
+    cur.execute("select stage from public.job_search_runs where id=%s", (s1,))
+    check("stage shown while running", cur.fetchone()[0] == "matching")
+
+    # candidate jobs: active, matching title words, recent
+    for jid, title, active, days in (("c1", "Senior Data Analyst", True, 2), ("c2", "Data Analyst", False, 2),
+                                    ("c3", "Product Analyst", True, 200), ("c4", "Chef", True, 1)):
+        cur.execute(
+            "insert into public.jobs (source, source_kind, source_job_id, company_name, title, description, apply_url, dedupe_hash, is_active, posted_at) "
+            "values ('test','ats_public',%s,'Beta',%s,'SQL and dashboards','https://b.test/'||%s,'cand-'||%s,%s, now() - make_interval(days => %s))",
+            (jid, title, jid, jid, active, days))
+    cur.execute("select c.title from public.search_candidate_jobs(array['Data Analyst','Product Analyst'], 50, 60) c join public.jobs j on j.id = c.id where j.source = 'test'")
+    titles = sorted(r[0] for r in cur.fetchall())
+    check("candidates: active, matching and recent only", titles == ["Senior Data Analyst"])
+    cur.execute("select count(*) from public.search_candidate_jobs(array['', '  '], 50, 60)")
+    check("empty terms return nothing", cur.fetchone()[0] == 0)
+
+    cur.execute("select id from public.jobs where source_job_id in ('c1','c4') order by source_job_id")
+    c1, c4 = [r[0] for r in cur.fetchall()]
+    import json as _json
+    cur.execute("select public.save_job_matches(%s, %s::jsonb)", (u2, _json.dumps([{"job_id": str(c1), "score": 80}, {"job_id": str(c4), "score": 40}])))
+    check("new matches counted", cur.fetchone()[0] == 2)
+    cur.execute("update public.job_matches set state='hidden' where user_id=%s and job_id=%s", (u2, c4))
+    cur.execute("select public.save_job_matches(%s, %s::jsonb)", (u2, _json.dumps([{"job_id": str(c1), "score": 90}, {"job_id": str(c4), "score": 95}])))
+    created_again = cur.fetchone()[0]
+    cur.execute("select state, score from public.job_matches where user_id=%s and job_id=%s", (u2, c4))
+    check("rescoring adds nothing new and keeps hidden jobs hidden", created_again == 0 and cur.fetchone() == ("hidden", 95))
+
+    cur.execute("select public.finish_job_search_run(%s,'completed',4,2,'{\"terms\":[\"Data Analyst\"]}'::jsonb,null)", (s1,))
+    cur.execute("select status, stage, jobs_found, matches_created, finished_at is not null from public.job_search_runs where id=%s", (s1,))
+    check("completed run stored", cur.fetchone() == ("completed", None, 4, 2, True))
+    cur.execute("select title, body, link from public.notifications where user_id=%s and type='jobs_ready'", (u2,))
+    check("user told jobs are ready", cur.fetchone() == ("Your jobs are ready", "We found 2 new jobs for you.", "/jobs"))
+    cur.execute("select public.finish_job_search_run(%s,'failed',0,0,null,'x')", (s1,))
+    cur.execute("select status from public.job_search_runs where id=%s", (s1,))
+    check("a finished run cannot be finished again", cur.fetchone()[0] == "completed")
+
+    cur.execute("select public.request_job_search(%s,'manual',1)", (u2,))
+    check("plan limit reached: nothing queued", cur.fetchone()[0] is None and usage(u2) == 1)
+    cur.execute("select count(*) from public.job_search_runs where user_id=%s and status='queued'", (u2,))
+    check("no run left behind by a refused request", cur.fetchone()[0] == 0)
+
+    cur.execute("select public.request_job_search(%s,'manual',2)", (u2,))
+    s2 = cur.fetchone()[0]
+    cur.execute("select count(*) from public.claim_queued_search_runs(10)")
+    cur.execute("update public.job_search_runs set started_at = now() - interval '1 hour' where id=%s", (s2,))
+    cur.execute("select public.recover_stuck_search_runs(15)")
+    check("stuck run recovered", cur.fetchone()[0] == 1)
+    cur.execute("select status, error_code from public.job_search_runs where id=%s", (s2,))
+    check("stuck run failed with timeout", cur.fetchone() == ("failed", "timeout"))
+    check("failed run gives the search back", usage(u2) == 1)
+    cur.execute("select count(*) from public.notifications where user_id=%s and type='search_failed'", (u2,))
+    check("user told the search did not finish", cur.fetchone()[0] == 1)
+
+    cur.execute("update public.candidate_profiles set search_profile_updated_at = now() where user_id in (%s,%s)", (u1, u2))
+    cur.execute("update public.job_search_runs set created_at = now() - interval '2 days' where user_id=%s", (u2,))
+    cur.execute("delete from public.job_search_runs where user_id=%s and status in ('queued','running')", (u1,))
+    cur.execute("update public.job_search_runs set created_at = now() - interval '2 days' where user_id=%s", (u1,))
+    cur.execute("select public.queue_scheduled_searches(24, 10)")
+    check("scheduled refresh queued for due users", cur.fetchone()[0] == 2)
+    cur.execute("select public.queue_scheduled_searches(24, 10)")
+    check("scheduled refresh does not double-queue", cur.fetchone()[0] == 0)
+    check("scheduled searches are not counted", usage(u2) == 1)
+    cur.execute("select id from public.job_search_runs where user_id=%s and status='queued'", (u2,))
+    s3 = cur.fetchone()[0]
+    cur.execute("select count(*) from public.claim_queued_search_runs(10)")
+    cur.execute("select public.finish_job_search_run(%s,'completed',3,0,null,null)", (s3,))
+    cur.execute("select count(*) from public.notifications where user_id=%s and type='jobs_ready'", (u2,))
+    check("scheduled refresh with nothing new sends no notification", cur.fetchone()[0] == 1)
+
+    cur.execute("select public.get_search_input(%s)", (u2,))
+    inp = cur.fetchone()[0]
+    check("search input has profile and preferences", inp["search_profile_ready"] is True and "target_roles" in inp)
+    cur.execute("select public.query_cache_fresh('adzuna','h1',6)")
+    fresh_before = cur.fetchone()[0]
+    cur.execute("select public.record_query_cache('adzuna','h1',12)")
+    cur.execute("select public.query_cache_fresh('adzuna','h1',6)")
+    check("query cache", fresh_before is False and cur.fetchone()[0] is True)
     as_role("postgres")
 
     conn.rollback()

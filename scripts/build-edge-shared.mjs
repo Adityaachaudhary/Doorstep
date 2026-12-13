@@ -1,4 +1,4 @@
-// Copies the runtime-neutral job-source code from src/ into supabase/functions/_shared/jobs/ for the
+// Copies the runtime-neutral job-source and matching code from src/ into supabase/functions/_shared/jobs/ for the
 // Edge Functions (task T13). Deno cannot resolve the "@/" alias or extensionless imports, so imports are
 // rewritten: "@/..." to the local copy, "./x" to "./x.ts", "zod" to the npm: specifier at the version in
 // package.json. The generated files must not be edited by hand.
@@ -31,6 +31,11 @@ const FILES = {
   "src/lib/jobs-sources/catalog.ts": "catalog.ts",
   "src/lib/jobs-sources/sync.ts": "sync.ts",
   "src/lib/jobs-sources/sync-store.ts": "sync-store.ts",
+  "src/lib/ai/schemas/profile.ts": "profile-schema.ts",
+  "src/lib/matching/search-profile.ts": "search-profile.ts",
+  "src/lib/matching/score.ts": "score.ts",
+  "src/lib/matching/run-search.ts": "run-search.ts",
+  "src/lib/matching/search-store.ts": "search-store.ts",
 };
 
 const ALIASES = Object.fromEntries(

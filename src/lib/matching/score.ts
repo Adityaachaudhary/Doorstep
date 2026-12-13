@@ -1,4 +1,4 @@
-import { MATCH_WEIGHTS } from "@/config/constants";
+import { JOB_SEARCH, MATCH_WEIGHTS } from "@/config/constants";
 import type { ExperienceLevel } from "@/types/domain";
 import type { Preferences, SearchProfile } from "./search-profile";
 
@@ -16,6 +16,9 @@ export interface ScoreResult {
   score: number; // 0 to 100
   reasons: string[];
 }
+
+/** Highest score for a job whose title shares no word with the target titles: below the feed minimum. */
+export const NO_TITLE_MATCH_CAP = JOB_SEARCH.minMatchScore - 1;
 
 const STOP = new Set(["and", "the", "for", "with", "of", "a", "an", "in", "at", "to", "or"]);
 const tokens = (text: string) =>
@@ -35,6 +38,15 @@ function titleSimilarity(jobTitle: string, profileTitle: string): number {
 }
 
 const LEVEL_ORDER: ExperienceLevel[] = ["student", "entry", "mid", "senior"];
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Whole-word skill match: "Go" matches "Go" and "Go," but not "good"; "C++" and "Node.js" work too. */
+export function mentionsSkill(haystack: string, skill: string): boolean {
+  const needle = skill.trim().toLowerCase();
+  if (!needle) return false;
+  return new RegExp(`(?<![a-z0-9])${escapeRegExp(needle)}(?![a-z0-9])`).test(haystack);
+}
 
 function recencyFactor(postedAt: Date | null | undefined, now: Date): number {
   if (!postedAt) return 0.3;
@@ -63,7 +75,7 @@ export function scoreJob(
   // Skills
   const haystack = `${job.title} ${job.description}`.toLowerCase();
   const topSkills = profile.skills.slice(0, 12);
-  const matchedSkills = topSkills.filter((s) => haystack.includes(s.toLowerCase()));
+  const matchedSkills = topSkills.filter((s) => mentionsSkill(haystack, s));
   const skillFactor =
     topSkills.length === 0 ? 0 : Math.min(1, matchedSkills.length / Math.min(topSkills.length, 6));
   if (matchedSkills.length > 0) reasons.push(`Skills matched: ${matchedSkills.slice(0, 4).join(", ")}`);
@@ -113,5 +125,8 @@ export function scoreJob(
     experienceFactor * W.experience +
     recency * W.recency;
 
-  return { score: Math.round(Math.max(0, Math.min(100, total))), reasons };
+  // A job whose title shares no word with any target title is not a match, however well the rest fits
+  // (for example a remote recruiter role for someone looking for engineering roles).
+  const capped = titleBest > 0 || profile.titles.length === 0 ? total : Math.min(total, NO_TITLE_MATCH_CAP);
+  return { score: Math.round(Math.max(0, Math.min(100, capped))), reasons };
 }

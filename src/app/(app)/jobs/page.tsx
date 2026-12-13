@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { JobFiltersPanel } from "@/components/features/jobs/job-filters";
+import { RefreshJobsButton } from "@/components/features/job-search/refresh-jobs-button";
 import { JobRow } from "@/components/features/jobs/job-row";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { filtersToSearchParams, parseJobFilters, type Category } from "@/lib/jobs/filters";
 import { cn } from "@/lib/utils";
 import { requireUser } from "@/server/services/auth";
+import { loadSearchOverview } from "@/server/services/job-search";
 import { getJobFeed } from "@/server/services/jobs";
 
 export const metadata: Metadata = { title: "Jobs" };
@@ -24,9 +26,9 @@ export default async function JobsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireUser();
+  const user = await requireUser();
   const filters = parseJobFilters(await searchParams);
-  const feed = await getJobFeed(filters);
+  const [feed, searchOverview] = await Promise.all([getJobFeed(filters), loadSearchOverview(user.id)]);
   const totalPages = Math.max(1, Math.ceil(feed.total / feed.pageSize));
 
   const hrefFor = (patch: Partial<typeof filters>) => {
@@ -40,11 +42,7 @@ export default async function JobsPage({
       <PageHeader
         title="Jobs"
         description="Jobs matched to your profile. Each one is either Outreach or Apply directly."
-        action={
-          <Button variant="secondary" disabled title="Job refresh is built in task T14">
-            Refresh jobs
-          </Button>
-        }
+        action={<RefreshJobsButton overview={searchOverview} />}
       />
 
       <nav aria-label="Job categories" className="mb-6 flex gap-6 overflow-x-auto border-b border-line">
