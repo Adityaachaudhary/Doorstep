@@ -542,6 +542,89 @@ def main():
     check("user cannot call claim_contact_lookups", expect_error("select * from public.claim_contact_lookups(1, 200, 60)"))
     check("user cannot call save_company_lookup", expect_error("select public.save_company_lookup(%s, '[]'::jsonb)", (zeta,)))
     check("user cannot read lookup usage", expect_error("select * from public.contact_lookup_usage"))
+
+    # --- T16: jobs feed (0017)
+    as_role("postgres")
+    u3 = str(uuid.uuid4())
+    cur.execute("insert into auth.users (id, email) values (%s,'feed@x.test')", (u3,))
+    as_role("service_role")
+    feed_co = add_company("Feed Co", "feedco.test")
+    expected = []
+    modes = ["remote", "hybrid", "onsite"]
+    routes = ["outreach", "direct_apply", "pending"]
+    for i in range(32):
+        score = 90 - (i // 3)                     # ties of three share a score
+        posted = None if i % 7 == 6 else f"now() - interval '{i % 5} days'"
+        title = "Data Analyst" if i % 4 == 0 else "Backend Engineer"
+        company = "Acme 100% Labs" if i == 5 else "Feed Co"
+        cur.execute(f"""insert into public.jobs (source, source_kind, source_job_id, company_id, company_name, title,
+                        location, country, work_mode, route, posted_at, apply_url, dedupe_hash)
+                        values ('t16','api',%s,%s,%s,%s,%s,%s,%s,%s,{posted or 'null'},'https://x.example',%s)
+                        returning id, posted_at""",
+                    (f"f{i}", feed_co, company, title, "Pune, India" if i % 2 else "Remote", "IN" if i % 2 else None,
+                     modes[i % 3], routes[i % 3], f"t16f{i}"))
+        jid, posted_at = cur.fetchone()
+        cur.execute("insert into public.job_matches (user_id, job_id, score) values (%s,%s,%s)", (u3, jid, score))
+        expected.append((str(jid), score, posted_at, title, company, modes[i % 3], routes[i % 3], i))
+    hidden_id, saved_id = expected[1][0], expected[2][0]
+    cur.execute("update public.job_matches set state='hidden' where user_id=%s and job_id=%s", (u3, hidden_id))
+    cur.execute("update public.job_matches set state='saved' where user_id=%s and job_id=%s", (u3, saved_id))
+    cur.execute("insert into public.direct_applications (user_id, job_id) values (%s,%s)", (u3, expected[3][0]))
+
+    def feed(filters=None, after=None, limit=10):
+        cur.execute("select public.job_feed(%s::jsonb, %s::jsonb, %s)",
+                    (json.dumps(filters or {}), json.dumps(after) if after else None, limit))
+        return cur.fetchone()[0]
+
+    def all_pages(filters=None, limit=10):
+        ids, after, pages = [], None, 0
+        while True:
+            page = feed(filters, after, limit)
+            ids += [r["job_id"] for r in page["items"]]
+            pages += 1
+            after = page["next"]
+            if not after or pages > 20:
+                return ids, pages
+
+    visible = [e for e in expected if e[0] != hidden_id]
+    far = __import__("datetime").datetime(1970, 1, 1, tzinfo=__import__("datetime").timezone.utc)
+    # Every key descending: score, dated before undated, newest first, then job_id.
+    by_relevance = [e[0] for e in sorted(visible, key=lambda e: (e[1], e[2] is not None, (e[2] or far), e[0]), reverse=True)]
+    by_newest = [e[0] for e in sorted(visible, key=lambda e: (e[2] is not None, (e[2] or far), e[0]), reverse=True)]
+
+    as_role("authenticated", u3)
+    first = feed(limit=10)
+    check("feed first page has 10 rows, a cursor and the tab counts",
+          len(first["items"]) == 10 and first["next"] is not None
+          and first["counts"] == {"all": 31, "outreach": 11, "direct_apply": 10, "pending": 10})
+    ids, pages = all_pages()
+    check("keyset pages cover the feed once, in relevance order", ids == by_relevance and pages == 4)
+    ids, _ = all_pages({"sort": "newest"}, limit=7)
+    check("keyset pages in newest order, undated last", ids == by_newest)
+    check("later pages carry no counts", feed(after=first["next"])["counts"] is None)
+    check("hidden jobs never appear in the feed", hidden_id not in ids)
+    hidden = feed({"status": "hidden"})["items"]
+    check("Hidden status lists only hidden jobs", [r["job_id"] for r in hidden] == [hidden_id])
+    check("Saved status", [r["job_id"] for r in feed({"status": "saved"})["items"]] == [saved_id])
+    check("Acted on status", [r["job_id"] for r in feed({"status": "acted"})["items"]] == [expected[3][0]])
+    out = feed({"category": "outreach"}, limit=50)
+    check("category tab filters rows but counts stay per tab",
+          all(r["route"] == "outreach" for r in out["items"]) and len(out["items"]) == 11 and out["counts"]["all"] == 31)
+    rem = feed({"work_modes": ["remote"], "category": "outreach"}, limit=50)
+    check("filters combine", len(rem["items"]) == 11 and all(r["work_mode"] == "remote" for r in rem["items"]))
+    check("text search", {r["title"] for r in feed({"q": "analyst"}, limit=50)["items"]} == {"Data Analyst"})
+    check("text search of only stop words does not empty the feed", feed({"q": "the"})["counts"]["all"] == 31)
+    check("company filter matches % literally", [r["company_name"] for r in feed({"company": "100%"})["items"]] == ["Acme 100% Labs"])
+    check("company filter does not treat % as a wildcard", feed({"company": "1%0"})["counts"]["all"] == 0)
+    check("location filter matches city or country", feed({"locations": ["pune"]})["counts"]["all"] == feed({"locations": ["IN"]})["counts"]["all"] == 15)
+    check("posted filter leaves out undated jobs", all(r["posted_at"] for r in feed({"posted_days": 30}, limit=50)["items"]))
+    # The jobs were stored in this transaction, so "1 day ago" is exactly on the boundary and counts.
+    check("posted filter counts", feed({"posted_days": 1})["counts"]["all"] == len([e for e in visible if e[2] is not None and e[7] % 5 <= 1]))
+    check("feed rows carry the source", first["items"][0]["source"] == "t16")
+    as_role("authenticated", u1)
+    check("another user's feed is not visible", u3 not in json.dumps(feed(limit=100)) and all(r["job_id"] not in {e[0] for e in expected} for r in feed(limit=100)["items"]))
+    as_role("anon")
+    check("anon cannot call job_feed", expect_error("select public.job_feed('{}'::jsonb, null, 10)"))
     as_role("postgres")
 
     conn.rollback()

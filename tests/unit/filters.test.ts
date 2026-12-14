@@ -1,55 +1,65 @@
 import { describe, expect, it } from "vitest";
-import {
-  escapeLike,
-  filtersToSearchParams,
-  pageRange,
-  parseJobFilters,
-  postedSince,
-} from "@/lib/jobs/filters";
+import { decodeCursor, encodeCursor } from "@/lib/jobs/cursor";
+import { mergePages, visibleUnder } from "@/lib/jobs/feed";
+import { filtersToSearchParams, hasActiveFilters, parseJobFilters, toFeedQuery } from "@/lib/jobs/filters";
 import { safeNextPath } from "@/lib/safe-redirect";
 
 describe("parseJobFilters", () => {
   it("returns defaults for an empty query", () => {
     const f = parseJobFilters({});
-    expect(f).toMatchObject({ category: "all", status: "active", sort: "relevance", posted: "any", page: 1 });
+    expect(f).toMatchObject({ category: "all", status: "active", sort: "relevance", posted: "any" });
     expect(f.workModes).toEqual([]);
+    expect(hasActiveFilters(f)).toBe(false);
   });
   it("accepts valid values and drops invalid ones", () => {
     const f = parseJobFilters({
       category: "outreach",
-      workMode: ["remote", "bogus"],
+      workMode: ["remote", "bogus", "remote"],
       jobType: "full_time,internship,nope",
       experience: "mid",
       posted: "7",
-      status: "saved",
+      status: "acted",
       sort: "newest",
-      page: "3",
     });
     expect(f.category).toBe("outreach");
     expect(f.workModes).toEqual(["remote"]);
     expect(f.jobTypes).toEqual(["full_time", "internship"]);
     expect(f.experience).toEqual(["mid"]);
     expect(f.posted).toBe("7");
-    expect(f.status).toBe("saved");
+    expect(f.status).toBe("acted");
     expect(f.sort).toBe("newest");
-    expect(f.page).toBe(3);
+    expect(hasActiveFilters(f)).toBe(true);
+  });
+  it("reads repeated checkbox values from a GET form", () => {
+    expect(parseJobFilters({ jobType: ["full_time", "contract"] }).jobTypes).toEqual([
+      "full_time",
+      "contract",
+    ]);
   });
   it("falls back on bad input", () => {
-    const f = parseJobFilters({ category: "x", posted: "9", status: "y", sort: "z", page: "-4" });
-    expect(f).toMatchObject({ category: "all", posted: "any", status: "active", sort: "relevance", page: 1 });
+    const f = parseJobFilters({ category: "x", posted: "9", status: "y", sort: "z" });
+    expect(f).toMatchObject({ category: "all", posted: "any", status: "active", sort: "relevance" });
   });
   it("trims and limits text", () => {
     expect(parseJobFilters({ q: "  data  " }).q).toBe("data");
     expect(parseJobFilters({ q: "x".repeat(500) }).q.length).toBe(120);
   });
-  it("splits comma-separated locations", () => {
-    expect(parseJobFilters({ location: "Delhi, Pune ,," }).locations).toEqual(["Delhi", "Pune"]);
+  it("splits comma-separated locations and drops repeats", () => {
+    expect(parseJobFilters({ location: "Delhi, Pune ,,Delhi" }).locations).toEqual(["Delhi", "Pune"]);
+  });
+  it("a category alone is not a filter", () => {
+    expect(hasActiveFilters(parseJobFilters({ category: "pending" }))).toBe(false);
   });
 });
 
 describe("filtersToSearchParams", () => {
   it("omits defaults and round-trips", () => {
-    const original = parseJobFilters({ category: "direct_apply", workMode: "remote", q: "sql", page: "2" });
+    const original = parseJobFilters({
+      category: "direct_apply",
+      workMode: "remote",
+      q: "sql",
+      status: "saved",
+    });
     const sp = filtersToSearchParams(original);
     expect(sp.get("category")).toBe("direct_apply");
     expect(sp.has("sort")).toBe(false);
@@ -57,18 +67,63 @@ describe("filtersToSearchParams", () => {
   });
 });
 
-describe("helpers", () => {
-  it("computes page ranges", () => {
-    expect(pageRange(1)).toEqual({ from: 0, to: 24 });
-    expect(pageRange(3)).toEqual({ from: 50, to: 74 });
+describe("toFeedQuery", () => {
+  it("maps filters to the job_feed arguments", () => {
+    const f = parseJobFilters({ category: "outreach", posted: "3", company: "Acme", location: "Pune" });
+    expect(toFeedQuery(f)).toEqual({
+      q: null,
+      category: "outreach",
+      locations: ["Pune"],
+      work_modes: [],
+      job_types: [],
+      experience: [],
+      posted_days: 3,
+      company: "Acme",
+      status: "active",
+      sort: "relevance",
+    });
+    expect(toFeedQuery(parseJobFilters({})).category).toBeNull();
   });
-  it("computes the posted-since date", () => {
-    const now = new Date("2026-06-10T00:00:00Z");
-    expect(postedSince("any", now)).toBeNull();
-    expect(postedSince("7", now)?.toISOString()).toBe("2026-06-03T00:00:00.000Z");
+});
+
+describe("feed cursor", () => {
+  const cursor = {
+    score: "71.5",
+    posted_at: "2026-12-01T10:00:00.123456+00:00",
+    job_id: crypto.randomUUID(),
+  };
+  it("round-trips", () => {
+    expect(decodeCursor(encodeCursor(cursor))).toEqual(cursor);
+    expect(decodeCursor(encodeCursor({ ...cursor, posted_at: null }))).toEqual({
+      ...cursor,
+      posted_at: null,
+    });
   });
-  it("escapes characters that are special in filters", () => {
-    expect(escapeLike("a%b_c,d(e)")).toBe("a\\%b\\_c\\,d\\(e\\)");
+  it("refuses anything it did not make", () => {
+    expect(decodeCursor("not-base64-json")).toBeNull();
+    expect(decodeCursor(encodeCursor({ ...cursor, score: "1; drop table" }))).toBeNull();
+    expect(decodeCursor(encodeCursor({ ...cursor, job_id: "x" }))).toBeNull();
+    expect(decodeCursor(encodeCursor({ ...cursor, posted_at: "yesterday" }))).toBeNull();
+    expect(decodeCursor(undefined)).toBeNull();
+    expect(decodeCursor("a".repeat(400))).toBeNull();
+  });
+});
+
+describe("feed list helpers", () => {
+  it("keeps hidden jobs out of every view except Hidden", () => {
+    expect(visibleUnder("active", "hidden")).toBe(false);
+    expect(visibleUnder("active", "saved")).toBe(true);
+    expect(visibleUnder("saved", "new")).toBe(false);
+    expect(visibleUnder("hidden", "hidden")).toBe(true);
+    expect(visibleUnder("acted", "saved")).toBe(true);
+  });
+  it("merges pages without repeats, in order", () => {
+    const row = (job_id: string) => ({ job_id });
+    expect(mergePages([[row("a"), row("b")], [row("b"), row("c")], []]).map((r) => r.job_id)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
   });
 });
 

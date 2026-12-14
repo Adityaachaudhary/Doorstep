@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { JobFiltersPanel } from "@/components/features/jobs/job-filters";
 import { RefreshJobsButton } from "@/components/features/job-search/refresh-jobs-button";
-import { JobRow } from "@/components/features/jobs/job-row";
+import { FeedList } from "@/components/features/jobs/feed-list";
+import { MobileFilters } from "@/components/features/jobs/mobile-filters";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
-import { filtersToSearchParams, parseJobFilters, type Category } from "@/lib/jobs/filters";
+import { filtersToSearchParams, hasActiveFilters, parseJobFilters, type Category } from "@/lib/jobs/filters";
 import { cn } from "@/lib/utils";
 import { requireUser } from "@/server/services/auth";
 import { loadSearchOverview } from "@/server/services/job-search";
@@ -29,13 +30,46 @@ export default async function JobsPage({
   const user = await requireUser();
   const filters = parseJobFilters(await searchParams);
   const [feed, searchOverview] = await Promise.all([getJobFeed(filters), loadSearchOverview(user.id)]);
-  const totalPages = Math.max(1, Math.ceil(feed.total / feed.pageSize));
+  const query = filtersToSearchParams(filters).toString();
+  const filtered = hasActiveFilters(filters);
+  const activeCount = [
+    filters.q,
+    filters.locations.length,
+    filters.workModes.length,
+    filters.jobTypes.length,
+    filters.experience.length,
+    filters.posted !== "any",
+    filters.company,
+    filters.status !== "active",
+  ].filter(Boolean).length;
 
   const hrefFor = (patch: Partial<typeof filters>) => {
-    const sp = filtersToSearchParams({ ...filters, page: 1, ...patch });
-    const qs = sp.toString();
+    const qs = filtersToSearchParams({ ...filters, ...patch }).toString();
     return qs ? `/jobs?${qs}` : "/jobs";
   };
+
+  const empty =
+    feed.counts.all === 0 && !filtered
+      ? {
+          title: "No jobs yet",
+          description:
+            "Your jobs appear after your profile is complete and your first search runs. Broaden your roles or locations if nothing shows up.",
+          href: "/onboarding",
+          label: "Open setup",
+        }
+      : filtered
+        ? {
+            title: "No jobs match these filters",
+            description: "Clear a filter or two to see more jobs.",
+            href: filters.category === "all" ? "/jobs" : `/jobs?category=${filters.category}`,
+            label: "Clear filters",
+          }
+        : {
+            title: "No jobs in this tab",
+            description: "Jobs move here as Doorstep checks each company for a contact.",
+            href: "/jobs",
+            label: "Show all jobs",
+          };
 
   return (
     <>
@@ -66,64 +100,37 @@ export default async function JobsPage({
       </nav>
 
       <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
-        <aside>
-          <details className="rounded-panel border border-line bg-surface p-4 lg:open:block" open>
-            <summary className="cursor-pointer text-body-sm font-semibold lg:hidden">Filters</summary>
-            <div className="mt-4 lg:mt-0">
-              <JobFiltersPanel filters={filters} />
-            </div>
-          </details>
+        <aside className="hidden lg:block">
+          <div className="rounded-panel border border-line bg-surface p-4">
+            <JobFiltersPanel filters={filters} idPrefix="filters" />
+          </div>
         </aside>
 
-        <section aria-label="Job results">
+        <section aria-label="Job results" className="flex flex-col gap-4">
+          <div className="lg:hidden">
+            <MobileFilters activeCount={activeCount}>
+              <JobFiltersPanel filters={filters} idPrefix="filters-mobile" />
+            </MobileFilters>
+          </div>
           {feed.items.length === 0 ? (
             <EmptyState
-              title={feed.counts.all === 0 ? "No jobs yet" : "No jobs match these filters"}
-              description={
-                feed.counts.all === 0
-                  ? "Your jobs appear after your profile is complete and your first search runs. Broaden your roles or locations if nothing shows up."
-                  : "Clear a filter or two to see more jobs."
-              }
+              title={empty.title}
+              description={empty.description}
               action={
-                <Link
-                  href={feed.counts.all === 0 ? "/onboarding" : "/jobs"}
-                  className={cn(buttonVariants({ variant: "secondary" }))}
-                >
-                  {feed.counts.all === 0 ? "Open setup" : "Clear filters"}
+                <Link href={empty.href} className={cn(buttonVariants({ variant: "secondary" }))}>
+                  {empty.label}
                 </Link>
               }
             />
           ) : (
-            <>
-              <ul className="overflow-hidden rounded-panel border border-line bg-surface">
-                {feed.items.map((item) => (
-                  <JobRow key={item.job_id} item={item} />
-                ))}
-              </ul>
-              <div className="mt-4 flex items-center justify-between text-body-sm text-fg-muted">
-                <span className="tabular">
-                  Page {filters.page} of {totalPages}, {feed.total} jobs
-                </span>
-                <span className="flex gap-3">
-                  {filters.page > 1 ? (
-                    <Link
-                      className="text-primary underline underline-offset-4"
-                      href={hrefFor({ page: filters.page - 1 })}
-                    >
-                      Previous
-                    </Link>
-                  ) : null}
-                  {filters.page < totalPages ? (
-                    <Link
-                      className="text-primary underline underline-offset-4"
-                      href={hrefFor({ page: filters.page + 1 })}
-                    >
-                      Show more
-                    </Link>
-                  ) : null}
-                </span>
-              </div>
-            </>
+            <FeedList
+              key={query}
+              items={feed.items}
+              next={feed.next}
+              query={query}
+              status={filters.status}
+              total={feed.counts[filters.category]}
+            />
           )}
         </section>
       </div>

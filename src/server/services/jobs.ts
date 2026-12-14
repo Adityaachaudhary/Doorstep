@@ -1,5 +1,8 @@
 import { JOB_SEARCH } from "@/config/constants";
-import { escapeLike, pageRange, postedSince, type JobFilters } from "@/lib/jobs/filters";
+import { AppError } from "@/lib/errors";
+import { decodeCursor, encodeCursor, type FeedCursor } from "@/lib/jobs/cursor";
+import { toFeedQuery, type JobFilters } from "@/lib/jobs/filters";
+import { logger } from "@/lib/logger";
 import { createClient } from "@/lib/supabase/server";
 import type { ExperienceLevel, JobRoute, JobType, MatchState, WorkMode } from "@/types/domain";
 
@@ -15,72 +18,64 @@ export interface FeedItem {
   experience_level: ExperienceLevel | null;
   route: JobRoute;
   posted_at: string | null;
+  /** Source adapter id; Adzuna jobs must credit Adzuna (its licence terms). */
+  source: string;
 }
 
-export interface FeedResult {
+export type FeedCounts = Record<"all" | "outreach" | "direct_apply" | "pending", number>;
+
+export interface FeedPage {
   items: FeedItem[];
-  total: number;
-  counts: Record<"all" | "outreach" | "direct_apply" | "pending", number>;
-  pageSize: number;
+  /** Opaque cursor for "Show more"; null on the last page. */
+  next: string | null;
 }
 
-const COLUMNS =
-  "job_id,score,state,title,company_name,location,work_mode,job_type,experience_level,route,posted_at";
+export interface FeedResult extends FeedPage {
+  /** Tab counts within the current filters (all but the category). */
+  counts: FeedCounts;
+}
 
-/** Personalized feed from the user_feed view (RLS applies through security_invoker). */
-export async function getJobFeed(filters: JobFilters): Promise<FeedResult> {
+interface FeedRpc {
+  items: FeedItem[] | null;
+  next: FeedCursor | null;
+  counts: FeedCounts | null;
+}
+
+async function callFeed(filters: JobFilters, after: FeedCursor | null): Promise<FeedRpc> {
   const supabase = await createClient();
-
-  let query = supabase.from("user_feed").select(COLUMNS, { count: "exact" });
-
-  if (filters.status === "active") query = query.neq("state", "hidden");
-  else query = query.eq("state", filters.status);
-
-  if (filters.category !== "all") query = query.eq("route", filters.category);
-  if (filters.q)
-    query = query.textSearch("search_vector", filters.q, { type: "websearch", config: "english" });
-  if (filters.workModes.length) query = query.in("work_mode", filters.workModes);
-  if (filters.jobTypes.length) query = query.in("job_type", filters.jobTypes);
-  if (filters.experience.length) query = query.in("experience_level", filters.experience);
-  if (filters.company) query = query.ilike("company_name", `%${escapeLike(filters.company)}%`);
-  if (filters.locations.length) {
-    const clauses = filters.locations.map((l) => `location.ilike.%${escapeLike(l)}%`);
-    query = query.or(clauses.join(","));
+  const { data, error } = await supabase.rpc("job_feed", {
+    p_filters: toFeedQuery(filters),
+    p_after: after,
+    p_limit: JOB_SEARCH.pageSize,
+  });
+  if (error) {
+    logger.error("jobs.feed_failed", { code: error.code });
+    throw new AppError("INTERNAL", "Your jobs could not be loaded. Try again in a moment.");
   }
-  const since = postedSince(filters.posted);
-  if (since) query = query.gte("posted_at", since.toISOString());
+  return (data ?? { items: [], next: null, counts: null }) as FeedRpc;
+}
 
-  query =
-    filters.sort === "newest"
-      ? query.order("posted_at", { ascending: false, nullsFirst: false })
-      : query
-          .order("score", { ascending: false })
-          .order("posted_at", { ascending: false, nullsFirst: false });
+const EMPTY_COUNTS: FeedCounts = { all: 0, outreach: 0, direct_apply: 0, pending: 0 };
 
-  const { from, to } = pageRange(filters.page);
-  const { data, count } = await query.range(from, to);
-
-  // Tab counts ignore the category filter but respect the visibility status.
-  const countFor = async (route?: JobRoute) => {
-    let q = supabase.from("user_feed").select("job_id", { count: "exact", head: true });
-    q = filters.status === "active" ? q.neq("state", "hidden") : q.eq("state", filters.status);
-    if (route) q = q.eq("route", route);
-    const { count: c } = await q;
-    return c ?? 0;
-  };
-  const [all, outreach, direct, pending] = await Promise.all([
-    countFor(),
-    countFor("outreach"),
-    countFor("direct_apply"),
-    countFor("pending"),
-  ]);
-
+/**
+ * First page of the user's feed with the tab counts (task T16). One database call (`job_feed`, migration
+ * 0017) runs as the user, so RLS applies; keyset pagination keeps every page as fast as the first.
+ */
+export async function getJobFeed(filters: JobFilters): Promise<FeedResult> {
+  const data = await callFeed(filters, null);
   return {
-    items: (data ?? []) as unknown as FeedItem[],
-    total: count ?? 0,
-    counts: { all, outreach, direct_apply: direct, pending },
-    pageSize: JOB_SEARCH.pageSize,
+    items: data.items ?? [],
+    next: data.next ? encodeCursor(data.next) : null,
+    counts: { ...EMPTY_COUNTS, ...data.counts },
   };
+}
+
+/** The page after `cursor`. A cursor this app did not make is refused rather than restarting the list. */
+export async function getMoreJobs(filters: JobFilters, cursor: string): Promise<FeedPage> {
+  const after = decodeCursor(cursor);
+  if (!after) throw new AppError("VALIDATION", "Those jobs could not be loaded. Reload the page.");
+  const data = await callFeed(filters, after);
+  return { items: data.items ?? [], next: data.next ? encodeCursor(data.next) : null };
 }
 
 export interface JobDetail {

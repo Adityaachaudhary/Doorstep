@@ -31,7 +31,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T13 | Done (code) | 2026-12-09: `sync-jobs` Edge Function with resumable sweeps (one board per source per call), migration 0014 (`job_sync_state`, `upsert_jobs`, `claim_sync_source`, `record_sync_page`, `expire_stale_jobs`), shared code generated into `supabase/functions/_shared/jobs`. Checked end to end on a local Postgres with the real boards. Migration 0014 is on the hosted project; function secrets, deploy and Cron wait for the founder (see `Memory.md`) |
 | T14 | Done (code) | 2026-12-09: `run-job-search` Edge Function (recover stuck runs, queue scheduled refreshes, claim up to 3 runs, search sources with a query cache, score, save matches, notify), migration 0015, onboarding step 5 progress screen, Refresh on the jobs page with plan limits. Checked end to end on a local Postgres with 3,241 real jobs. Migration 0015 is on the hosted project; function secrets, deploy and Cron wait for the founder (see `Memory.md`) |
 | T15 | Done (code) | 2026-12-13: `lookup-contacts` Edge Function (refresh lookups past the TTL, route known jobs, pending timeout, look up 5 companies per call within the daily cap), migration 0016, `src/lib/contacts` (provider catalog, mock on `.example` only, placeholder, output checks, contact picker for drafts). Checked end to end on a local Postgres with real jobs. Migration 0016 is on the hosted project; secrets, deploy and Cron wait for the founder (see `Memory.md`) |
-| T16 | Built | Feed with tabs, filters (server-rendered GET form), URL state, pagination (offset for now; upgrade to keyset in this task), save and hide |
+| T16 | Done (code) | 2026-12-14: feed from one database call (`job_feed`, migration 0017) with keyset "Show more", tab counts within the filters, status "Acted on", filters in a drawer on small screens, loading skeleton, Adzuna credit on Adzuna jobs. Migration 0017 waits for the founder (see `Memory.md`) |
 | T17 | Built | Job detail; its buttons call stub actions |
 | T18 to T19 | Stub | Planned screens and action signatures in `src/server/actions/later.ts`; database transitions are done |
 | T20 | Stub | Gmail crypto, MIME, OAuth and send helpers exist and are unit tested (crypto, MIME). Callback route returns 501 |
@@ -164,7 +164,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Acceptance: jobs end as `outreach` only with at least one `valid` contact; pending jobs fall back to `direct_apply` after the timeout; unit tests for routing; provider swap needs no change outside `lib/contacts`.
 - Out of scope: drafting.
 
-### [ ] T16. Jobs feed with filters (L)
+### [x] T16. Jobs feed with filters (L)
 - Depends on: T15, T02
 - Follow: `appflow.md` 7, `PRD.md` 7.4, `design.md` 6.6
 - Deliverables: feed page with tabs (All, Outreach, Apply directly, Checking), search, filters (location, work mode, job type, experience level, posted, company, status, sort), URL-based state, keyset pagination, save and hide actions, empty and loading states, mobile layout.

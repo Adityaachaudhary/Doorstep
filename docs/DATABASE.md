@@ -359,6 +359,7 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 
 - `jobs`: GIN on `search_vector`; btree on `posted_at desc`; unique on `dedupe_hash`; unique on (`source`, `source_job_id`); btree on (`route`), (`work_mode`), (`job_type`), (`experience_level`), (`country`).
 - `job_matches`: (`user_id`, `state`, `score desc`); (`user_id`, `matched_at desc`).
+- `job_matches`: (`user_id`, `score desc`, `job_id desc`) for the feed's relevance order and keyset (migration 0017).
 - `job_search_runs`: (`status`, `started_at`); (`user_id`, `started_at desc`); partial unique on (`user_id`) where `status` in (`queued`, `running`): one active run per user (migration 0015).
 - `companies`: unique `domain`; (`contact_lookup_status`).
 - `contacts`: unique (`company_id`, `email`); btree on `email`.
@@ -432,6 +433,8 @@ All functions below (except the two triggers) are executable by the **service ro
 - `expire_pending_routes(max_hours)` (counts from the job's first match since migration 0016, because the sync refreshes `fetched_at`), `refresh_stale_lookups(ttl_days)`, `recover_stuck_work(search_minutes, prepare_minutes)`: housekeeping called by the Cron functions. Messages stuck in `sending` are never retried automatically.
 - Global sync (migration 0014, service role only): `claim_sync_source(source, interval_minutes, lock_minutes)` locks a source and starts a sweep when due; `upsert_jobs(jobs jsonb)` inserts or refreshes jobs by (`source`, `source_job_id`) then `dedupe_hash` (an employer-board copy takes over an aggregator copy, never the reverse), links companies by domain, skips bad rows and returns counts; `record_sync_page(...)` adds a page to the run, retires missing jobs of a fully read board, moves the cursor and releases the lock; `expire_stale_jobs(days)` retires jobs no source returned for `days`.
 - `seed_dev_matches(user_id)`: development helper defined in `supabase/seed.sql` only.
+
+- `job_feed(filters jsonb, after jsonb, limit)` (migration 0017): the jobs feed. Unlike the functions above it is executable by `authenticated` (not `anon`): it only reads, runs as the caller (SECURITY INVOKER, so RLS applies) and filters on `auth.uid()`. Returns `{items, next, counts}`: one page in relevance (`score desc, posted_at desc nulls last, job_id desc`) or newest order, a keyset cursor `{score, posted_at, job_id}` for the next page, and on the first page the tab counts within all filters except the category. Status `acted` lists jobs with an outreach message or application. `escape_like(text)` makes `%` and `_` in user text literal.
 
 ### Feed view
 

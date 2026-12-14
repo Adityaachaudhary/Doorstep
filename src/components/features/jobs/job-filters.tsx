@@ -36,22 +36,23 @@ function CheckGroup({
 }
 
 /** Server-rendered GET form: filters live in the URL, so views are shareable and survive reloads. */
-export function JobFiltersPanel({ filters }: { filters: JobFilters }) {
+export function JobFiltersPanel({ filters, idPrefix = "f" }: { filters: JobFilters; idPrefix?: string }) {
+  const id = (name: string) => `${idPrefix}-${name}`;
   return (
     <form method="get" action="/jobs" className="flex flex-col gap-5">
       {filters.category !== "all" ? <input type="hidden" name="category" value={filters.category} /> : null}
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="q" className="text-body-sm font-semibold">
+        <label htmlFor={id("q")} className="text-body-sm font-semibold">
           Search
         </label>
-        <Input id="q" name="q" defaultValue={filters.q} placeholder="Title, company or skill" />
+        <Input id={id("q")} name="q" defaultValue={filters.q} placeholder="Title, company or skill" />
       </div>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="location" className="text-body-sm font-semibold">
+        <label htmlFor={id("location")} className="text-body-sm font-semibold">
           Location
         </label>
         <Input
-          id="location"
+          id={id("location")}
           name="location"
           defaultValue={filters.locations.join(", ")}
           placeholder="City or country"
@@ -66,10 +67,10 @@ export function JobFiltersPanel({ filters }: { filters: JobFilters }) {
         selected={filters.experience}
       />
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="posted" className="text-body-sm font-semibold">
+        <label htmlFor={id("posted")} className="text-body-sm font-semibold">
           Posted
         </label>
-        <Select id="posted" name="posted" defaultValue={filters.posted}>
+        <Select id={id("posted")} name="posted" defaultValue={filters.posted}>
           <option value="any">Any time</option>
           <option value="1">Last 24 hours</option>
           <option value="3">Last 3 days</option>
@@ -78,27 +79,28 @@ export function JobFiltersPanel({ filters }: { filters: JobFilters }) {
         </Select>
       </div>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="company" className="text-body-sm font-semibold">
+        <label htmlFor={id("company")} className="text-body-sm font-semibold">
           Company
         </label>
-        <Input id="company" name="company" defaultValue={filters.company} />
+        <Input id={id("company")} name="company" defaultValue={filters.company} />
       </div>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="status" className="text-body-sm font-semibold">
+        <label htmlFor={id("status")} className="text-body-sm font-semibold">
           Status
         </label>
-        <Select id="status" name="status" defaultValue={filters.status}>
+        <Select id={id("status")} name="status" defaultValue={filters.status}>
           <option value="active">All except hidden</option>
           <option value="new">New</option>
           <option value="saved">Saved</option>
           <option value="hidden">Hidden</option>
+          <option value="acted">Acted on</option>
         </Select>
       </div>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="sort" className="text-body-sm font-semibold">
+        <label htmlFor={id("sort")} className="text-body-sm font-semibold">
           Sort
         </label>
-        <Select id="sort" name="sort" defaultValue={filters.sort}>
+        <Select id={id("sort")} name="sort" defaultValue={filters.sort}>
           <option value="relevance">Relevance</option>
           <option value="newest">Newest</option>
         </Select>

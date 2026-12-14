@@ -1,4 +1,3 @@
-import { JOB_SEARCH } from "@/config/constants";
 import {
   EXPERIENCE_LEVELS,
   JOB_TYPES,
@@ -9,7 +8,8 @@ import {
 } from "@/types/domain";
 
 export type Category = "all" | "outreach" | "direct_apply" | "pending";
-export type StatusFilter = "active" | "new" | "saved" | "hidden";
+/** active = everything except hidden; acted = jobs with an outreach message or an application. */
+export type StatusFilter = "active" | "new" | "saved" | "hidden" | "acted";
 export type PostedWithin = "any" | "1" | "3" | "7" | "30";
 export type SortOrder = "relevance" | "newest";
 
@@ -24,16 +24,19 @@ export interface JobFilters {
   company: string;
   status: StatusFilter;
   sort: SortOrder;
-  page: number;
 }
 
 type RawParams = Record<string, string | string[] | undefined>;
 
 const first = (v: string | string[] | undefined): string => (Array.isArray(v) ? (v[0] ?? "") : (v ?? ""));
 const many = (v: string | string[] | undefined): string[] =>
-  (Array.isArray(v) ? v : (v ?? "").split(",")).map((s) => s.trim()).filter(Boolean);
-const pick = <T extends string>(values: string[], allowed: readonly T[]): T[] =>
-  values.filter((v): v is T => (allowed as readonly string[]).includes(v));
+  (Array.isArray(v) ? v : (v ?? "").split(","))
+    .flatMap((s) => s.split(","))
+    .map((s) => s.trim())
+    .filter(Boolean);
+const pick = <T extends string>(values: string[], allowed: readonly T[]): T[] => [
+  ...new Set(values.filter((v): v is T => (allowed as readonly string[]).includes(v))),
+];
 
 /** Parse and validate the jobs feed query string. Unknown values fall back to defaults. */
 export function parseJobFilters(params: RawParams): JobFilters {
@@ -41,20 +44,18 @@ export function parseJobFilters(params: RawParams): JobFilters {
   const posted = first(params.posted);
   const status = first(params.status);
   const sort = first(params.sort);
-  const page = Number.parseInt(first(params.page), 10);
 
   return {
     q: first(params.q).trim().slice(0, 120),
     category: (["outreach", "direct_apply", "pending"] as const).find((c) => c === category) ?? "all",
-    locations: many(params.location).slice(0, 10),
+    locations: [...new Set(many(params.location).map((l) => l.slice(0, 60)))].slice(0, 10),
     workModes: pick(many(params.workMode), WORK_MODES),
     jobTypes: pick(many(params.jobType), JOB_TYPES),
     experience: pick(many(params.experience), EXPERIENCE_LEVELS),
     posted: (["1", "3", "7", "30"] as const).find((p) => p === posted) ?? "any",
     company: first(params.company).trim().slice(0, 80),
-    status: (["new", "saved", "hidden"] as const).find((s) => s === status) ?? "active",
+    status: (["new", "saved", "hidden", "acted"] as const).find((s) => s === status) ?? "active",
     sort: sort === "newest" ? "newest" : "relevance",
-    page: Number.isFinite(page) && page > 0 ? Math.min(page, 200) : 1,
   };
 }
 
@@ -71,21 +72,35 @@ export function filtersToSearchParams(filters: Partial<JobFilters>): URLSearchPa
   if (filters.company) sp.set("company", filters.company);
   if (filters.status && filters.status !== "active") sp.set("status", filters.status);
   if (filters.sort && filters.sort !== "relevance") sp.set("sort", filters.sort);
-  if (filters.page && filters.page > 1) sp.set("page", String(filters.page));
   return sp;
 }
 
-export function postedSince(posted: PostedWithin, now: Date = new Date()): Date | null {
-  if (posted === "any") return null;
-  return new Date(now.getTime() - Number(posted) * 86_400_000);
+/** True when anything narrows the feed besides the category tab. */
+export function hasActiveFilters(filters: JobFilters): boolean {
+  return Boolean(
+    filters.q ||
+    filters.locations.length ||
+    filters.workModes.length ||
+    filters.jobTypes.length ||
+    filters.experience.length ||
+    filters.posted !== "any" ||
+    filters.company ||
+    filters.status !== "active",
+  );
 }
 
-export function pageRange(page: number): { from: number; to: number } {
-  const from = (page - 1) * JOB_SEARCH.pageSize;
-  return { from, to: from + JOB_SEARCH.pageSize - 1 };
-}
-
-/** Characters with special meaning in PostgREST filter strings and LIKE patterns. */
-export function escapeLike(value: string): string {
-  return value.replace(/[\\%_,()]/g, (c) => `\\${c}`);
+/** The `p_filters` argument of the `job_feed` database function (migration 0017). */
+export function toFeedQuery(filters: JobFilters) {
+  return {
+    q: filters.q || null,
+    category: filters.category === "all" ? null : filters.category,
+    locations: filters.locations,
+    work_modes: filters.workModes,
+    job_types: filters.jobTypes,
+    experience: filters.experience,
+    posted_days: filters.posted === "any" ? null : Number(filters.posted),
+    company: filters.company || null,
+    status: filters.status,
+    sort: filters.sort,
+  };
 }

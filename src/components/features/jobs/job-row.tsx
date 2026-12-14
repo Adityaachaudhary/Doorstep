@@ -9,16 +9,39 @@ import { useToast } from "@/components/ui/toast";
 import { humanize } from "@/lib/utils";
 import { setMatchStateAction } from "@/server/actions/jobs";
 import type { FeedItem } from "@/server/services/jobs";
+import type { MatchState } from "@/types/domain";
 
-export function JobRow({ item }: { item: FeedItem }) {
+/** Adzuna's licence: every Adzuna listing shown carries its name linked to its site (docs/Memory.md, D-035). */
+const ADZUNA_URL = "https://www.adzuna.co.in";
+
+export function JobRow({
+  item,
+  onStateChange,
+}: {
+  item: FeedItem;
+  /** Called after the state is saved, so the list can drop the row from views it no longer belongs to. */
+  onStateChange?: (state: MatchState) => void;
+}) {
   const { toast } = useToast();
   const [pending, startTransition] = React.useTransition();
 
   const setState = (state: "saved" | "hidden" | "new") =>
     startTransition(async () => {
       const result = await setMatchStateAction({ jobId: item.job_id, state });
-      if (!result.ok) toast(result.error.message, "error");
-      else toast(state === "hidden" ? "Job hidden" : state === "saved" ? "Job saved" : "Job restored");
+      if (!result.ok) {
+        toast(result.error.message, "error");
+        return;
+      }
+      onStateChange?.(state);
+      toast(
+        state === "hidden"
+          ? "Job hidden"
+          : state === "saved"
+            ? "Job saved"
+            : item.state === "saved"
+              ? "Job unsaved"
+              : "Job restored",
+      );
     });
 
   const meta = [item.company_name, item.location, item.work_mode ? humanize(item.work_mode) : null]
@@ -39,6 +62,16 @@ export function JobRow({ item }: { item: FeedItem }) {
             <span className="text-caption text-fg-muted">
               Posted {formatDistanceToNowStrict(new Date(item.posted_at), { addSuffix: true })}
             </span>
+          ) : null}
+          {item.source === "adzuna" ? (
+            <a
+              href={ADZUNA_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-caption text-fg-muted underline underline-offset-4"
+            >
+              Jobs by Adzuna
+            </a>
           ) : null}
         </div>
       </div>
