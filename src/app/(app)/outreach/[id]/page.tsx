@@ -62,7 +62,11 @@ export default async function OutreachDraftPage({ params }: { params: Promise<{ 
       ) : null}
       {draft.status === "cancelled" ? (
         <Panel className="mb-6">
-          <p className="font-semibold">You skipped this email. It will not be sent.</p>
+          <p className="font-semibold">
+            {draft.errorCode === "recipient_opted_out"
+              ? "The recipient asked not to be contacted through Doorstep. This email will not be sent."
+              : "You skipped this email. It will not be sent."}
+          </p>
         </Panel>
       ) : null}
 

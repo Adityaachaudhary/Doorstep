@@ -143,24 +143,31 @@ export async function createOutreachDraft(
     .eq("company_id", job.company_id)
     .eq("email_status", "valid")
     .limit(50);
+  const rows = (contactRows ?? []) as Array<{
+    id: string;
+    email: string;
+    email_status: EmailStatus;
+    full_name: string | null;
+    title: string | null;
+    found_at: string | null;
+  }>;
+  // Never pick an address that opted out (suppression_list is readable by the service role only).
+  const emails = rows.map((c) => c.email.toLowerCase());
+  const { data: suppressedRows } = emails.length
+    ? await createAdminClient().from("suppression_list").select("email").in("email", emails)
+    : { data: [] };
+  const suppressed = new Set(((suppressedRows ?? []) as Array<{ email: string }>).map((s) => s.email));
   const contact = selectContact(
-    (
-      (contactRows ?? []) as Array<{
-        id: string;
-        email: string;
-        email_status: EmailStatus;
-        full_name: string | null;
-        title: string | null;
-        found_at: string | null;
-      }>
-    ).map((c) => ({
-      id: c.id,
-      email: c.email,
-      emailStatus: c.email_status,
-      fullName: c.full_name,
-      title: c.title,
-      foundAt: c.found_at,
-    })),
+    rows
+      .filter((c) => !suppressed.has(c.email.toLowerCase()))
+      .map((c) => ({
+        id: c.id,
+        email: c.email,
+        emailStatus: c.email_status,
+        fullName: c.full_name,
+        title: c.title,
+        foundAt: c.found_at,
+      })),
     { title: job.title },
   );
   if (!contact)

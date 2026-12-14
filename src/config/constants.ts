@@ -27,6 +27,11 @@ export const OUTREACH = {
   followupAfterDays: 5, // V1.1
 } as const;
 
+export const OPTOUT = {
+  /** Opt-out confirmations one network address may send per minute (rules.md section 10). */
+  perMinute: 10,
+} as const;
+
 export const CONTACTS = {
   lookupTtlDays: 30,
   lookupsPerDay: 200,

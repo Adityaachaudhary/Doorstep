@@ -866,7 +866,6 @@ def main():
     opted = cur.fetchone()[0]
     cur.execute("insert into public.contacts (company_id, full_name, email, email_status, source) values (%s,'Mine','mine@sendco.test','valid','mock') returning id", (send_co,))
     mine = cur.fetchone()[0]
-    cur.execute("insert into public.suppression_list (email, reason, source) values ('opted@sendco.test','opt_out','optout_page')")
     cur.execute("insert into public.user_do_not_contact (user_id, email) values (%s,'mine@sendco.test')", (s2,))
     send_n = [0]
 
@@ -951,6 +950,8 @@ def main():
 
     # Re-checks that fail an email for good, with a notification, and send nothing.
     b_opted = queued(s2, opted)
+    # Suppressed after it was approved (0022 refuses approving an address already suppressed).
+    cur.execute("insert into public.suppression_list (email, reason, source) values ('opted@sendco.test','opt_out','optout_page')")
     b_mine = queued(s3, mine)  # s3 is on the free plan
     rows = claim()
     ids = [r[0] for r in rows]
@@ -1047,6 +1048,103 @@ def main():
         check(f"{role} cannot retry an email", expect_error("select public.retry_outreach(%s,%s)", (s2, c3[0])))
     as_role("authenticated", s2)
     check("user cannot read opt-out tokens", expect_error("select token from public.optout_tokens") or (cur.execute("select count(*) from public.optout_tokens") or cur.fetchone()[0] == 0))
+    as_role("postgres")
+
+    # --- T23: opt-out (0022)
+    as_role("postgres")
+    check("migration 0022 can be run a second time",
+          not expect_error(open(os.path.join(ROOT, "supabase", "migrations", "0022_optout.sql")).read()))
+    as_role("service_role")
+    opt_co = add_company("Opt Co", "optco.test")
+    opt_co2 = add_company("Opt Two", "opttwo.test")
+    cur.execute("insert into public.contacts (company_id, full_name, email, email_status, source) values (%s,'Kim','kim@optco.test','valid','mock') returning id", (opt_co,))
+    kim = cur.fetchone()[0]
+    cur.execute("insert into public.contacts (company_id, full_name, email, email_status, source) values (%s,'Kim','kim@optco.test','valid','mock') returning id", (opt_co2,))
+    kim2 = cur.fetchone()[0]  # the same address found at another company
+    cur.execute("insert into public.contacts (company_id, full_name, email, email_status, source) values (%s,'Pat','pat@optco.test','valid','mock') returning id", (opt_co,))
+    pat = cur.fetchone()[0]
+    opt_n = [0]
+
+    def opt_msg(uid, contact_id, company_id, status):
+        opt_n[0] += 1
+        cur.execute("""insert into public.jobs (source, source_kind, source_job_id, company_id, company_name, title, apply_url, dedupe_hash, route)
+                       values ('t23','api',%s,%s,'Opt Co','Analyst','https://x.example',%s,'outreach') returning id""", (f"p{opt_n[0]}", company_id, f"t23p{opt_n[0]}"))
+        job = cur.fetchone()[0]
+        cur.execute("insert into public.job_matches (user_id, job_id, score) values (%s,%s,60)", (uid, job))
+        approved = "null" if status == "draft" else "now()"
+        cur.execute(f"""insert into public.outreach_messages (user_id, job_id, contact_id, subject, body, status, approved_at, scheduled_for, sent_at)
+                        values (%s,%s,%s,'Hello','Body',%s,{approved},{'null' if status == 'draft' else "now() + interval '1 hour'"},{'now()' if status == 'sent' else 'null'}) returning id""",
+                    (uid, job, contact_id, status))
+        return cur.fetchone()[0]
+
+    sent_msg = opt_msg(s1, kim, opt_co, "sent")
+    opt_token = "f" * 64
+    cur.execute("insert into public.optout_tokens (token, message_id) values (%s,%s)", (opt_token, sent_msg))
+    p_draft = opt_msg(s1, kim, opt_co, "draft")
+    p_approved = opt_msg(s2, kim2, opt_co2, "approved")
+    p_sending = opt_msg(s2, kim, opt_co, "sending")
+    p_other = opt_msg(s1, pat, opt_co, "approved")
+    cancelled_before = {u: notes_of(u, "outreach_cancelled") for u in (s1, s2)}
+
+    cur.execute("select public.confirm_optout(%s)", ("0" * 64,))
+    check("an unknown token returns false and changes nothing", cur.fetchone()[0] is False)
+    cur.execute("select public.confirm_optout(%s)", ("short",))
+    check("a malformed token returns false", cur.fetchone()[0] is False)
+    cur.execute("select public.confirm_optout(null)")
+    check("a missing token returns false", cur.fetchone()[0] is False)
+    cur.execute("select count(*) from public.suppression_list where email='kim@optco.test'")
+    check("nothing is suppressed before the opt-out", cur.fetchone()[0] == 0)
+
+    cur.execute("select public.confirm_optout(%s)", (opt_token,))
+    check("a known token confirms the opt-out", cur.fetchone()[0] is True)
+    cur.execute("select reason, source from public.suppression_list where email='kim@optco.test'")
+    check("the address is on the global suppression list", cur.fetchone() == ("opt_out", "optout_page"))
+    cur.execute("select used_at from public.optout_tokens where token=%s", (opt_token,))
+    used_at = cur.fetchone()[0]
+    check("the token is marked used", used_at is not None)
+    check("a pending draft to the address is cancelled", status_of(p_draft) == ("cancelled", "recipient_opted_out"))
+    check("an approved email from another user to the same address is cancelled",
+          status_of(p_approved) == ("cancelled", "recipient_opted_out"))
+    cur.execute("select scheduled_for from public.outreach_messages where id=%s", (p_approved,))
+    check("the cancelled email has no send time", cur.fetchone()[0] is None)
+    check("an email already being sent is left alone", status_of(p_sending)[0] == "sending")
+    check("the sent email is left alone", status_of(sent_msg)[0] == "sent")
+    check("an email to another address is left alone", status_of(p_other)[0] == "approved")
+    check("each affected user is told",
+          notes_of(s1, "outreach_cancelled") == cancelled_before[s1] + 1 and notes_of(s2, "outreach_cancelled") == cancelled_before[s2] + 1)
+    cur.execute("select count(*) from public.notifications where body like %s", ("%kim@%",))
+    check("notifications do not contain the address", cur.fetchone()[0] == 0)
+
+    cur.execute("select public.confirm_optout(%s)", (opt_token,))
+    check("using the token again is safe", cur.fetchone()[0] is True)
+    cur.execute("select count(*) from public.suppression_list where email='kim@optco.test'")
+    check("using it again adds no second row", cur.fetchone()[0] == 1)
+    cur.execute("select used_at from public.optout_tokens where token=%s", (opt_token,))
+    check("using it again keeps the first time", cur.fetchone()[0] == used_at)
+
+    # A suppressed address can never be queued again, by any path.
+    p_new = opt_msg(s1, kim, opt_co, "draft")
+    check("approve_outreach refuses the address", expect_error("select public.approve_outreach(%s,%s,25,0,9)", (s1, p_new)))
+    check("setting approved directly is refused",
+          expect_error("update public.outreach_messages set status='approved', approved_at=now() where id=%s", (p_new,)))
+    check("inserting an approved email is refused", expect_error(
+        "insert into public.outreach_messages (user_id, job_id, contact_id, subject, body, status, approved_at) select user_id, job_id, %s, 's','b','approved', now() from public.outreach_messages where id=%s", (kim2, p_other)))
+    cur.execute("""insert into public.jobs (source, source_kind, source_job_id, company_id, company_name, title, apply_url, dedupe_hash, route)
+                   values ('t23','api','pnew',%s,'Opt Co','Analyst','https://x.example','t23pnew','outreach') returning id""", (opt_co,))
+    fresh_job = cur.fetchone()[0]
+    cur.execute("insert into public.job_matches (user_id, job_id, score) values (%s,%s,60)", (s2, fresh_job))
+    check("a new draft to the address is refused",
+          expect_error("select public.create_outreach_draft(%s,%s,%s,'s','b','{}'::jsonb)", (s2, fresh_job, kim)))
+    cur.execute("select (public.create_outreach_draft(%s,%s,%s,'s','b','{}'::jsonb)).status", (s2, fresh_job, pat))
+    check("another contact at the company can still be written to", cur.fetchone()[0] == "draft")
+    check("an email in sending to a suppressed address can still be marked failed",
+          not expect_error("update public.outreach_messages set status='failed', error_code='recipient_blocked' where id=%s", (p_sending,)))
+
+    for role in ("authenticated", "anon"):
+        as_role(role, s1 if role == "authenticated" else None)
+        check(f"{role} cannot call confirm_optout", expect_error("select public.confirm_optout(%s)", (opt_token,)))
+        check(f"{role} cannot read the suppression list",
+              expect_error("select email from public.suppression_list") or (cur.execute("select count(*) from public.suppression_list") or cur.fetchone()[0] == 0))
     as_role("postgres")
 
     conn.rollback()

@@ -230,7 +230,8 @@ doorstep/
 │  │  │  └─ settings/             Account, Gmail, theme, export and delete
 │  │  ├─ api/
 │  │  │  ├─ webhooks/stripe/route.ts
-│  │  │  └─ gmail/callback/route.ts
+│  │  │  ├─ gmail/callback/route.ts
+│  │  │  └─ optout/route.ts       Opt-out confirm (form POST, service role)
 │  │  ├─ layout.tsx
 │  │  └─ globals.css              Design tokens (see design.md)
 │  ├─ components/
