@@ -17,6 +17,11 @@ export function isBillingConfigured(): boolean {
   return Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_STARTER && env.STRIPE_PRICE_PRO);
 }
 
+/** Enough to call Stripe at all (account deletion cancels with the secret key alone). */
+export function isStripeKeySet(): boolean {
+  return Boolean(getServerEnv().STRIPE_SECRET_KEY);
+}
+
 export function stripePrices(): PriceIds {
   const env = getServerEnv();
   return { starter: env.STRIPE_PRICE_STARTER, pro: env.STRIPE_PRICE_PRO };

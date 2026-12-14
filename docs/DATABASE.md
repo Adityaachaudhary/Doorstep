@@ -451,7 +451,7 @@ All functions below (except the two triggers) are executable by the **service ro
 
 ## 8. Retention and deletion
 
-- Account deletion: delete storage objects, then delete the auth user (cascade removes rows). Keep only a minimal audit record without personal data.
+- Account deletion: cancel any Stripe subscription (delete the Stripe customer; stop if that fails), delete storage objects, revoke the Gmail token, then delete the auth user (cascade removes rows). Keep only a minimal audit record without personal data (`action = account_deleted`, `entity_id = redacted`, `actor_id` null, flags only in `meta`); earlier audit rows of the user get `actor_id` null. Checked by `scripts/test-migrations.py`: no row with the user's id is left in any table.
 - Suppression list entries are kept permanently (they protect recipients).
 - Contacts: delete on request, and purge contacts with no reference after a retention period (value decided later, see PRD open questions).
 - Jobs: mark inactive when expired; purge old inactive jobs without user actions after a retention period (decided later).

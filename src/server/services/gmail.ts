@@ -102,6 +102,29 @@ export async function saveGmailConnection(
 }
 
 /**
+ * Account deletion (T26): revokes the token at Google without deleting the row (the cascade does that).
+ * Never throws: a missing key, an unreadable token or Google being down only gives revoked: false.
+ */
+export async function revokeGmailForDeletion(
+  userId: string,
+): Promise<{ hadConnection: boolean; revoked: boolean }> {
+  try {
+    const { data } = await createAdminClient()
+      .from("gmail_connections")
+      .select("user_id")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (!data) return { hadConnection: false, revoked: false };
+    const token = await storedRefreshToken(userId);
+    const revoked = token ? (await revokeToken(token)) === "revoked" : false;
+    return { hadConnection: true, revoked };
+  } catch {
+    logger.warn("gmail.deletion_revoke_failed");
+    return { hadConnection: true, revoked: false };
+  }
+}
+
+/**
  * Disconnects Gmail: revokes the token at Google, then deletes the row. The row is deleted even when
  * Google cannot be reached, and the caller tells the user to remove access in their Google account.
  */

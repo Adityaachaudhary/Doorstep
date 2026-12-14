@@ -1238,6 +1238,56 @@ def main():
           or (cur.execute("select plan::text from public.profiles where id=%s", (b1,)) or cur.fetchone()[0] == "free"))
     as_role("postgres")
 
+    # --- T26: export reads and account deletion (no migration)
+    as_role("postgres")
+    cur.execute("""select da.user_id from public.direct_applications da
+                   where da.resume_id is not null
+                     and exists (select 1 from public.outreach_messages o where o.user_id = da.user_id)
+                   limit 1""")
+    row = cur.fetchone()
+    if row is None:
+        cur.execute("select user_id from public.direct_applications where resume_id is not null limit 1")
+        row = cur.fetchone()
+    victim = row[0]
+    cur.execute("""select c.table_name, c.column_name from information_schema.columns c
+                   join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
+                   where c.table_schema = 'public' and t.table_type = 'BASE TABLE'
+                     and ((c.column_name = 'user_id') or (c.table_name = 'profiles' and c.column_name = 'id'))""")
+    owned = cur.fetchall()
+    before = {}
+    for table, column in owned:
+        cur.execute(f"select count(*) from public.{table} where {column} = %s", (victim,))
+        before[table] = cur.fetchone()[0]
+    check("the deleted user has data in several tables", sum(1 for v in before.values() if v > 0) >= 5)
+    cur.execute("insert into public.gmail_connections (user_id, google_email, refresh_token_encrypted, scopes) values (%s,'victim@gmail.test','enc',array['gmail.send']) on conflict (user_id) do nothing", (victim,))
+    cur.execute("select count(*) from public.suppression_list")
+    supp_before = cur.fetchone()[0]
+    cur.execute("select count(*) from public.contacts")
+    contacts_before = cur.fetchone()[0]
+
+    as_role("authenticated", victim)
+    check("a user can export their Gmail connection without the token",
+          not expect_error("select google_email, scopes, connected_at, revoked_at from public.gmail_connections"))
+    check("the Gmail token is not readable for export",
+          expect_error("select refresh_token_encrypted from public.gmail_connections"))
+    cur.execute("select count(*) from public.direct_applications")
+    check("export reads only the user's applications", cur.fetchone()[0] == before.get("direct_applications", 0))
+    check("a user cannot delete their own auth user", expect_error("delete from auth.users where id = %s", (victim,)))
+    as_role("postgres")
+
+    check("deleting the auth user succeeds", not expect_error("delete from auth.users where id = %s", (victim,)))
+    left = {}
+    for table, column in owned:
+        cur.execute(f"select count(*) from public.{table} where {column} = %s", (victim,))
+        n = cur.fetchone()[0]
+        if n:
+            left[table] = n
+    check("no user-owned rows are left in any table", left == {})
+    cur.execute("select count(*) from public.suppression_list")
+    check("suppression list entries are kept", cur.fetchone()[0] == supp_before)
+    cur.execute("select count(*) from public.contacts")
+    check("shared contacts are kept", cur.fetchone()[0] == contacts_before)
+
     conn.rollback()
     server.cleanup()
     print()

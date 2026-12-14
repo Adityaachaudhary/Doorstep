@@ -106,6 +106,22 @@ export const DASHBOARD = {
   activityItems: 10,
 } as const;
 
+export const ACCOUNT = {
+  /** Typed by the user to confirm account deletion (appflow.md 13). */
+  deleteConfirmPhrase: "delete my account",
+  /** Rows read per request while building an export. */
+  exportPageSize: 1000,
+  /** Upper bound of rows exported from one table. */
+  exportMaxRowsPerTable: 50_000,
+  /** Lifetime of the signed file links in an export, in seconds. */
+  exportLinkSeconds: 60 * 60 * 24,
+  /** Storage objects removed per request during deletion. */
+  storageBatch: 100,
+  exportsPerHour: 5,
+  passwordChangesPerMinute: 5,
+  deletionsPerHour: 3,
+} as const;
+
 export const NOTIFICATIONS = {
   /** Most recent notifications shown in the top bar bell. */
   bellLimit: 10,
