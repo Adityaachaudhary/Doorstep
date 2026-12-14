@@ -64,6 +64,12 @@ export const PLANS: Record<PlanId, PlanConfig> = {
 
 export const PLAN_ORDER: PlanId[] = ["free", "starter", "pro"];
 
+/**
+ * False while prices and limits are placeholders (PRD section 9). The pricing and billing pages then say so,
+ * and a paid plan without a price shows "Price to be announced". Set to true once the founder confirms them.
+ */
+export const PRICES_FINAL = false;
+
 export function getPlan(id: string | null | undefined): PlanConfig {
   if (id && id in PLANS) return PLANS[id as PlanId];
   return PLANS.free;

@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { LocalTime } from "@/components/ui/local-time";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel, PanelHeader } from "@/components/ui/panel";
-import { PLAN_ORDER, type PlanId } from "@/config/plans";
+import { PLAN_ORDER, PRICES_FINAL, type PlanId } from "@/config/plans";
 import { requireUser } from "@/server/services/auth";
 import { getBillingOverview } from "@/server/services/billing";
 
@@ -127,7 +127,9 @@ export default async function BillingPage({
         <section>
           <h2 className="mb-3 text-h3">Plans</h2>
           <PlanComparison current={billing.plan.id} actions={actions} />
-          <p className="mt-2 text-body-sm text-fg-muted">Prices and limits are not final.</p>
+          {PRICES_FINAL ? null : (
+            <p className="mt-2 text-body-sm text-fg-muted">Prices and limits are not final.</p>
+          )}
         </section>
       </div>
     </>

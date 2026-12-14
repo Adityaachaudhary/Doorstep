@@ -1,4 +1,4 @@
-import type * as React from "react";
+import * as React from "react";
 import { PLAN_ORDER, PLANS, type PlanId, type UsageMetric } from "@/config/plans";
 import { cn } from "@/lib/utils";
 
@@ -30,77 +30,120 @@ export function PlanComparison({
   actions?: Partial<Record<PlanId, React.ReactNode>>;
 }) {
   return (
-    <div className="overflow-x-auto rounded-panel border border-line bg-surface">
-      <table className="w-full min-w-[640px] border-collapse text-left text-body-sm">
-        <caption className="sr-only">Plan comparison</caption>
-        <thead>
-          <tr>
-            <th scope="col" className="h-12 bg-surface-muted px-4 text-caption font-medium text-fg-muted">
-              Plan
-            </th>
-            {PLAN_ORDER.map((id) => (
-              <th
-                key={id}
-                scope="col"
-                className={cn(
-                  "h-12 px-4 py-2 text-h4",
-                  id === current ? "bg-primary-soft" : "bg-surface-muted",
-                )}
-              >
+    <>
+      {/* Below 768 px: one card per plan, so no plan hides in a sideways scroll. */}
+      <ul className="flex flex-col gap-4 md:hidden" aria-label="Plan comparison">
+        {PLAN_ORDER.map((id) => (
+          <li
+            key={id}
+            className={cn(
+              "rounded-panel border bg-surface",
+              id === current ? "border-primary" : "border-line",
+            )}
+          >
+            <div
+              className={cn(
+                "rounded-t-panel border-b border-line px-4 py-3",
+                id === current ? "bg-primary-soft" : "bg-surface-muted",
+              )}
+            >
+              <p className="text-h4">
                 {PLANS[id].name}
-                {id === current ? <span className="sr-only"> (your plan)</span> : null}
-                <span className="block text-body-sm font-normal text-fg-muted">{priceLabel(id)}</span>
+                {id === current ? <span className="ml-2 text-caption font-normal">Your plan</span> : null}
+              </p>
+              <p className="text-body-sm text-fg-muted">{priceLabel(id)}</p>
+            </div>
+            <div className="flex flex-col gap-3 px-4 py-3 text-body-sm">
+              <p>{PLANS[id].summary}</p>
+              <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2">
+                {METRICS.map((metric) => (
+                  <React.Fragment key={metric}>
+                    <dt className="text-fg-muted">{USAGE_LABELS[metric]}</dt>
+                    <dd className="tabular text-right">{PLANS[id].limits[metric] ?? "Unlimited"}</dd>
+                  </React.Fragment>
+                ))}
+                <dt className="text-fg-muted">Daily send cap</dt>
+                <dd className="tabular text-right">
+                  {PLANS[id].maxDailySendCap === 0 ? "No sending" : PLANS[id].maxDailySendCap}
+                </dd>
+              </dl>
+              {actions?.[id] ? <div>{actions[id]}</div> : null}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden overflow-x-auto rounded-panel border border-line bg-surface md:block">
+        <table className="w-full min-w-[640px] border-collapse text-left text-body-sm">
+          <caption className="sr-only">Plan comparison</caption>
+          <thead>
+            <tr>
+              <th scope="col" className="h-12 bg-surface-muted px-4 text-caption font-medium text-fg-muted">
+                Plan
               </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          <tr className="border-t border-line">
-            <th scope="row" className="h-[52px] px-4 font-normal text-fg-muted">
-              What you get
-            </th>
-            {PLAN_ORDER.map((id) => (
-              <td key={id} className="px-4 py-3 align-top">
-                {PLANS[id].summary}
-              </td>
-            ))}
-          </tr>
-          {METRICS.map((metric) => (
-            <tr key={metric} className="border-t border-line">
+              {PLAN_ORDER.map((id) => (
+                <th
+                  key={id}
+                  scope="col"
+                  className={cn(
+                    "h-12 px-4 py-2 text-h4",
+                    id === current ? "bg-primary-soft" : "bg-surface-muted",
+                  )}
+                >
+                  {PLANS[id].name}
+                  {id === current ? <span className="sr-only"> (your plan)</span> : null}
+                  <span className="block text-body-sm font-normal text-fg-muted">{priceLabel(id)}</span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-t border-line">
               <th scope="row" className="h-[52px] px-4 font-normal text-fg-muted">
-                {USAGE_LABELS[metric]}
+                What you get
+              </th>
+              {PLAN_ORDER.map((id) => (
+                <td key={id} className="px-4 py-3 align-top">
+                  {PLANS[id].summary}
+                </td>
+              ))}
+            </tr>
+            {METRICS.map((metric) => (
+              <tr key={metric} className="border-t border-line">
+                <th scope="row" className="h-[52px] px-4 font-normal text-fg-muted">
+                  {USAGE_LABELS[metric]}
+                </th>
+                {PLAN_ORDER.map((id) => (
+                  <td key={id} className="tabular px-4">
+                    {PLANS[id].limits[metric] ?? "Unlimited"}
+                  </td>
+                ))}
+              </tr>
+            ))}
+            <tr className="border-t border-line">
+              <th scope="row" className="h-[52px] px-4 font-normal text-fg-muted">
+                Daily send cap
               </th>
               {PLAN_ORDER.map((id) => (
                 <td key={id} className="tabular px-4">
-                  {PLANS[id].limits[metric] ?? "Unlimited"}
+                  {PLANS[id].maxDailySendCap === 0 ? "No sending" : PLANS[id].maxDailySendCap}
                 </td>
               ))}
             </tr>
-          ))}
-          <tr className="border-t border-line">
-            <th scope="row" className="h-[52px] px-4 font-normal text-fg-muted">
-              Daily send cap
-            </th>
-            {PLAN_ORDER.map((id) => (
-              <td key={id} className="tabular px-4">
-                {PLANS[id].maxDailySendCap === 0 ? "No sending" : PLANS[id].maxDailySendCap}
-              </td>
-            ))}
-          </tr>
-          {actions ? (
-            <tr className="border-t border-line">
-              <th scope="row" className="px-4 font-normal text-fg-muted">
-                <span className="sr-only">Choose</span>
-              </th>
-              {PLAN_ORDER.map((id) => (
-                <td key={id} className="px-4 py-3">
-                  {actions[id] ?? null}
-                </td>
-              ))}
-            </tr>
-          ) : null}
-        </tbody>
-      </table>
-    </div>
+            {actions ? (
+              <tr className="border-t border-line">
+                <th scope="row" className="px-4 font-normal text-fg-muted">
+                  <span className="sr-only">Choose</span>
+                </th>
+                {PLAN_ORDER.map((id) => (
+                  <td key={id} className="px-4 py-3">
+                    {actions[id] ?? null}
+                  </td>
+                ))}
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
