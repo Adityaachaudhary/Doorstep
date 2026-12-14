@@ -1,0 +1,126 @@
+/**
+ * Recent activity for the dashboard (task T24, Architecture 5.8). Built from the timestamps already on
+ * outreach_messages and direct_applications, so no extra table is needed. Only what V1 knows: no replies,
+ * delivery status or proof of application (appflow.md 11).
+ */
+
+export interface OutreachActivityRow {
+  id: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  approved_at: string | null;
+  sent_at: string | null;
+  error_code: string | null;
+  title: string;
+  company: string;
+}
+
+export interface ApplicationActivityRow {
+  id: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  docs_approved_at: string | null;
+  applied_at: string | null;
+  title: string;
+  company: string;
+}
+
+export type ActivityTone = "neutral" | "success" | "danger";
+
+export interface ActivityEvent {
+  key: string;
+  at: string;
+  label: string;
+  title: string;
+  company: string;
+  href: string;
+  tone: ActivityTone;
+}
+
+function event(
+  kind: "outreach" | "application",
+  row: { id: string; title: string; company: string },
+  step: string,
+  at: string | null,
+  label: string,
+  tone: ActivityTone = "neutral",
+): ActivityEvent | null {
+  if (!at) return null;
+  const base = kind === "outreach" ? "/outreach/" : "/applications/";
+  return {
+    key: `${kind}:${row.id}:${step}`,
+    at,
+    label,
+    title: row.title,
+    company: row.company,
+    href: base + row.id,
+    tone,
+  };
+}
+
+export function outreachEvents(row: OutreachActivityRow): ActivityEvent[] {
+  const events = [
+    event("outreach", row, "draft", row.created_at, "Email drafted"),
+    event("outreach", row, "approved", row.approved_at, "Email approved and scheduled"),
+    event("outreach", row, "sent", row.sent_at, "Email sent", "success"),
+  ];
+  if (row.status === "failed") {
+    events.push(
+      event(
+        "outreach",
+        row,
+        "failed",
+        row.updated_at,
+        row.error_code === "send_unknown" ? "Email may not have been sent" : "Email not sent",
+        "danger",
+      ),
+    );
+  }
+  if (row.status === "cancelled") {
+    events.push(
+      event(
+        "outreach",
+        row,
+        "cancelled",
+        row.updated_at,
+        row.error_code === "recipient_opted_out"
+          ? "Email cancelled, the recipient opted out"
+          : "Email skipped",
+      ),
+    );
+  }
+  return events.filter((e): e is ActivityEvent => e !== null);
+}
+
+export function applicationEvents(row: ApplicationActivityRow): ActivityEvent[] {
+  const events = [
+    event("application", row, "preparing", row.created_at, "Application preparation started"),
+    event("application", row, "approved", row.docs_approved_at, "Documents approved"),
+    event("application", row, "applied", row.applied_at, "Marked as applied", "success"),
+  ];
+  if (row.status === "ready_for_review") {
+    events.push(event("application", row, "ready", row.updated_at, "Application ready to review"));
+  }
+  if (row.status === "failed") {
+    events.push(
+      event("application", row, "failed", row.updated_at, "Application could not be prepared", "danger"),
+    );
+  }
+  if (row.status === "cancelled") {
+    events.push(event("application", row, "cancelled", row.updated_at, "Application cancelled"));
+  }
+  return events.filter((e): e is ActivityEvent => e !== null);
+}
+
+/** Newest first, at most `limit` events. */
+export function buildActivity(
+  outreach: OutreachActivityRow[],
+  applications: ApplicationActivityRow[],
+  limit: number,
+): ActivityEvent[] {
+  return [...outreach.flatMap(outreachEvents), ...applications.flatMap(applicationEvents)]
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.key.localeCompare(b.key))
+    .slice(0, limit);
+}

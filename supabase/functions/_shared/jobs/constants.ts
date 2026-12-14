@@ -97,6 +97,15 @@ export const PREPARATION = {
   maxBulletChars: 400,
 } as const;
 
+export const DASHBOARD = {
+  /** Latest items in each dashboard section. */
+  recentItems: 5,
+  /** Rows of each kind read to build the activity feed. */
+  activityRows: 20,
+  /** Events shown in Recent activity. */
+  activityItems: 10,
+} as const;
+
 export const NOTIFICATIONS = {
   /** Most recent notifications shown in the top bar bell. */
   bellLimit: 10,

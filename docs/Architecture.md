@@ -178,7 +178,7 @@ Recipient opens the opt-out link -> token validated -> suppression_list row -> p
 V1 tracks status up to `sent` or `failed`. Replies, delivery status and bounces are V2. Manual "mark as replied" and one follow-up are V1.1.
 
 ### 5.8 Dashboard
-Reads `outreach_messages` and `direct_applications` for the signed-in user, grouped by status, plus a recent activity feed from `audit_log` and notifications. No special tables.
+Reads `outreach_messages` and `direct_applications` for the signed-in user: exact counts per status (database counts under RLS), the latest changed items, and a recent activity feed derived from the timestamps on those rows (`lib/dashboard/activity.ts`). The top bar bell reads `notifications` (latest items and the unread count) and marks them read when opened. No special tables.
 
 ### 5.9 Billing
 ```

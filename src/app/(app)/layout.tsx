@@ -12,9 +12,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!isSupabaseConfigured()) return <SetupNotice />;
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  const notifications = await listRecentNotifications();
+  const bell = await listRecentNotifications();
   return (
-    <AppShell user={user} notifications={notifications}>
+    <AppShell user={user} bell={bell}>
       {children}
     </AppShell>
   );

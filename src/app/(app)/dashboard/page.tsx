@@ -1,38 +1,70 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { formatDistanceToNowStrict } from "date-fns";
 import { StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { LocalTime } from "@/components/ui/local-time";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel, PanelHeader } from "@/components/ui/panel";
 import { StatGroup } from "@/components/ui/stat-group";
+import type { ActivityEvent } from "@/lib/dashboard/activity";
 import { cn } from "@/lib/utils";
 import { requireUser } from "@/server/services/auth";
-import { getDashboardData, type DashboardData } from "@/server/services/dashboard";
+import { getDashboardData, type RecentItem } from "@/server/services/dashboard";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-function RecentList({ items, empty }: { items: DashboardData["recentOutreach"]; empty: string }) {
-  if (items.length === 0) return <p className="text-body-sm text-fg-muted">{empty}</p>;
+function RecentList({ items, base }: { items: RecentItem[]; base: "/outreach/" | "/applications/" }) {
   return (
     <ul className="divide-y divide-line">
       {items.map((item) => (
-        <li key={item.id} className="flex items-center justify-between gap-3 py-2.5">
-          <div className="min-w-0">
-            <p className="truncate text-body-sm font-semibold">{item.title}</p>
-            <p className="truncate text-caption text-fg-muted">
-              {item.company}
-              {item.company ? ", " : ""}
-              {formatDistanceToNowStrict(new Date(item.created_at), { addSuffix: true })}
-            </p>
-          </div>
-          <StatusBadge status={item.status} />
+        <li key={item.id}>
+          <Link
+            href={base + item.id}
+            className="flex items-center justify-between gap-3 py-2.5 hover:bg-surface-muted"
+          >
+            <span className="min-w-0">
+              <span className="block truncate text-body-sm font-semibold">{item.title}</span>
+              <span className="block truncate text-caption text-fg-muted">
+                {item.company ? `${item.company}, ` : ""}
+                updated <LocalTime value={item.at} />
+              </span>
+            </span>
+            <StatusBadge status={item.status} />
+          </Link>
         </li>
       ))}
     </ul>
   );
 }
+
+function ActivityList({ events }: { events: ActivityEvent[] }) {
+  return (
+    <ol className="divide-y divide-line">
+      {events.map((e) => (
+        <li key={e.key}>
+          <Link href={e.href} className="flex flex-col gap-0.5 py-2.5 hover:bg-surface-muted">
+            <span className={cn("text-body-sm font-semibold", e.tone === "danger" && "text-danger")}>
+              {e.label}
+            </span>
+            <span className="text-body-sm text-fg-muted">
+              {[e.title, e.company].filter(Boolean).join(", ")}
+            </span>
+            <span className="text-caption text-fg-muted">
+              <LocalTime value={e.at} />
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const viewAll = (href: string) => (
+  <Link href={href} className="text-body-sm text-primary underline underline-offset-4">
+    View all
+  </Link>
+);
 
 export default async function DashboardPage() {
   const user = await requireUser();
@@ -63,71 +95,86 @@ export default async function DashboardPage() {
       ) : null}
 
       <div className="flex flex-col gap-6">
-        <Panel>
-          <PanelHeader
-            title="Outreach"
+        {data.outreachTotal === 0 ? (
+          <EmptyState
+            title="No outreach yet"
+            description="Open an Outreach job and choose Write email to create your first draft. You approve every email before it is sent from your Gmail."
             action={
-              <Link href="/outreach" className="text-body-sm text-primary underline underline-offset-4">
-                View all
+              <Link href="/jobs?category=outreach" className={buttonVariants()}>
+                Browse Outreach jobs
               </Link>
             }
           />
-          <StatGroup
-            items={[
-              { label: "Drafts to review", value: data.outreachCounts.draft, href: "/outreach?status=draft" },
-              { label: "Approved", value: data.outreachCounts.approved, href: "/outreach?status=approved" },
-              { label: "Sent", value: data.outreachCounts.sent, href: "/outreach?status=sent" },
-              { label: "Failed", value: data.outreachCounts.failed, href: "/outreach?status=failed" },
-            ]}
-          />
-          <div className="mt-5 border-t border-line pt-4">
-            <RecentList
-              items={data.recentOutreach}
-              empty="No outreach yet. Open an Outreach job and choose Write email."
+        ) : (
+          <Panel>
+            <PanelHeader title="Outreach" action={viewAll("/outreach")} />
+            <StatGroup
+              items={[
+                {
+                  label: "Drafts to review",
+                  value: data.outreachCounts.draft,
+                  href: "/outreach?status=draft",
+                },
+                { label: "Approved", value: data.outreachCounts.approved, href: "/outreach?status=approved" },
+                { label: "Sent", value: data.outreachCounts.sent, href: "/outreach?status=sent" },
+                { label: "Failed", value: data.outreachCounts.failed, href: "/outreach?status=failed" },
+              ]}
             />
-          </div>
-        </Panel>
+            <div className="mt-5 border-t border-line pt-4">
+              <RecentList items={data.recentOutreach} base="/outreach/" />
+            </div>
+          </Panel>
+        )}
 
-        <Panel>
-          <PanelHeader
-            title="Applied directly"
+        {data.applicationTotal === 0 ? (
+          <EmptyState
+            title="No applications yet"
+            description="Open an Apply directly job and choose Prepare application. Doorstep tailors your resume and writes a cover letter for you to review."
             action={
-              <Link href="/applications" className="text-body-sm text-primary underline underline-offset-4">
-                View all
+              <Link href="/jobs?category=direct_apply" className={buttonVariants()}>
+                Browse Apply directly jobs
               </Link>
             }
           />
-          <StatGroup
-            items={[
-              {
-                label: "Preparing",
-                value: data.applicationCounts.preparing,
-                href: "/applications?status=preparing",
-              },
-              {
-                label: "Ready for review",
-                value: data.applicationCounts.ready_for_review,
-                href: "/applications?status=ready_for_review",
-              },
-              {
-                label: "Approved",
-                value: data.applicationCounts.approved,
-                href: "/applications?status=approved",
-              },
-              {
-                label: "Applied",
-                value: data.applicationCounts.applied,
-                href: "/applications?status=applied",
-              },
-            ]}
-          />
-          <div className="mt-5 border-t border-line pt-4">
-            <RecentList
-              items={data.recentApplications}
-              empty="No applications yet. Open an Apply directly job and choose Prepare application."
+        ) : (
+          <Panel>
+            <PanelHeader title="Applied directly" action={viewAll("/applications")} />
+            <StatGroup
+              items={[
+                {
+                  label: "Preparing",
+                  value: data.applicationCounts.preparing,
+                  href: "/applications?status=preparing",
+                },
+                {
+                  label: "Ready for review",
+                  value: data.applicationCounts.ready_for_review,
+                  href: "/applications?status=ready_for_review",
+                },
+                {
+                  label: "Approved",
+                  value: data.applicationCounts.approved,
+                  href: "/applications?status=approved",
+                },
+                {
+                  label: "Applied",
+                  value: data.applicationCounts.applied,
+                  href: "/applications?status=applied",
+                },
+              ]}
             />
-          </div>
-        </Panel>
+            <div className="mt-5 border-t border-line pt-4">
+              <RecentList items={data.recentApplications} base="/applications/" />
+            </div>
+          </Panel>
+        )}
+
+        {data.activity.length > 0 ? (
+          <Panel>
+            <PanelHeader title="Recent activity" />
+            <ActivityList events={data.activity} />
+          </Panel>
+        ) : null}
 
         {data.matchCount === 0 && setupDone ? (
           <EmptyState

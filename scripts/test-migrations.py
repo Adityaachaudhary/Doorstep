@@ -1147,6 +1147,31 @@ def main():
               expect_error("select email from public.suppression_list") or (cur.execute("select count(*) from public.suppression_list") or cur.fetchone()[0] == 0))
     as_role("postgres")
 
+    # --- T24: dashboard counts and notification read state (no migration)
+    as_role("postgres")
+    cur.execute("select status::text, count(*) from public.outreach_messages where user_id=%s group by 1", (s2,))
+    real_outreach = dict(cur.fetchall())
+    cur.execute("select count(*) from public.notifications where user_id=%s and read_at is null", (s2,))
+    real_unread = cur.fetchone()[0]
+    cur.execute("select count(*) from public.notifications where user_id=%s and read_at is null", (s1,))
+    s1_unread = cur.fetchone()[0]
+    as_role("authenticated", s2)
+    seen = {}
+    for st in ("draft", "approved", "sending", "sent", "failed", "cancelled"):
+        cur.execute("select count(*) from public.outreach_messages where status=%s", (st,))
+        seen[st] = cur.fetchone()[0]
+    check("dashboard counts equal the user's rows for every status",
+          all(seen[k] == real_outreach.get(k, 0) for k in seen) and sum(seen.values()) > 0)
+    cur.execute("select count(*) from public.notifications where read_at is null")
+    check("unread count covers only the user's notifications", cur.fetchone()[0] == real_unread and real_unread > 0)
+    cur.execute("update public.notifications set read_at = now() where read_at is null")
+    check("mark all as read changes only the user's notifications", cur.rowcount == real_unread)
+    check("a user cannot rewrite a notification's text",
+          expect_error("update public.notifications set title='x'"))
+    as_role("postgres")
+    cur.execute("select count(*) from public.notifications where user_id=%s and read_at is null", (s1,))
+    check("another user's notifications stay unread", cur.fetchone()[0] == s1_unread and s1_unread > 0)
+
     conn.rollback()
     server.cleanup()
     print()

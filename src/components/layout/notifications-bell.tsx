@@ -3,6 +3,7 @@
 import { formatDistanceToNowStrict } from "date-fns";
 import { Bell } from "lucide-react";
 import Link from "next/link";
+import * as React from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { markNotificationsReadAction } from "@/server/actions/notifications";
 import type { BellNotification } from "@/server/services/notifications";
 
 function NotificationText({ item }: { item: BellNotification }) {
@@ -28,13 +30,27 @@ function NotificationText({ item }: { item: BellNotification }) {
   );
 }
 
-/** Top bar bell with the latest notifications. Marking them as read is wired in task T24. */
-export function NotificationsBell({ items }: { items: BellNotification[] }) {
-  const unread = items.filter((item) => !item.read).length;
+/**
+ * Top bar bell with the latest notifications (task T24). Opening it marks every unread notification as
+ * read; the list keeps showing which ones were new until it closes, so nothing changes under the reader.
+ */
+export function NotificationsBell({ items, unread }: { items: BellNotification[]; unread: number }) {
+  const [shown, setShown] = React.useState<BellNotification[] | null>(null);
+  const list = shown ?? items;
   const label = unread > 0 ? `Notifications, ${unread} unread` : "Notifications";
 
+  const onOpenChange = (open: boolean) => {
+    if (!open) {
+      setShown(null);
+      return;
+    }
+    setShown(items);
+    // Best effort: if it fails, the dot stays and the next open tries again.
+    if (unread > 0) void markNotificationsReadAction();
+  };
+
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger
         aria-label={label}
         className="relative inline-flex size-10 items-center justify-center rounded-control text-fg-muted hover:bg-surface-muted hover:text-fg"
@@ -46,12 +62,12 @@ export function NotificationsBell({ items }: { items: BellNotification[] }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent className="max-h-[min(28rem,calc(100dvh-5rem))] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto">
         <DropdownMenuLabel>Notifications</DropdownMenuLabel>
-        {items.length === 0 ? (
+        {list.length === 0 ? (
           <p className="px-3 pb-3 text-body-sm text-fg-muted">
             No notifications yet. Updates about your jobs, applications and emails appear here.
           </p>
         ) : (
-          items.map((item) => (
+          list.map((item) => (
             <DropdownMenuItem
               key={item.id}
               asChild={item.href !== null}

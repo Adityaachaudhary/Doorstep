@@ -2,7 +2,7 @@ import type * as React from "react";
 import { Logo } from "@/components/ui/logo";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import type { SessionUser } from "@/server/services/auth";
-import type { BellNotification } from "@/server/services/notifications";
+import type { BellData } from "@/server/services/notifications";
 import { MobileNav } from "./mobile-nav";
 import { NotificationsBell } from "./notifications-bell";
 import { SidebarNav } from "./sidebar-nav";
@@ -11,11 +11,11 @@ import { UserMenu } from "./user-menu";
 /** Signed-in shell (docs/design.md section 5.1): 248 px sidebar, 56 px top bar, content max 1120 px. */
 export function AppShell({
   user,
-  notifications,
+  bell,
   children,
 }: {
   user: SessionUser;
-  notifications: BellNotification[];
+  bell: BellData;
   children: React.ReactNode;
 }) {
   return (
@@ -41,7 +41,7 @@ export function AppShell({
           <Logo href="/dashboard" className="lg:hidden" />
           <div className="ml-auto flex items-center gap-1">
             <ThemeToggle />
-            <NotificationsBell items={notifications} />
+            <NotificationsBell items={bell.items} unread={bell.unread} />
             <UserMenu name={user.fullName} email={user.email} />
           </div>
         </header>

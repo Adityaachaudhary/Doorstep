@@ -34,20 +34,45 @@ export function toBellNotification(row: NotificationRow): BellNotification {
   };
 }
 
+export interface BellData {
+  items: BellNotification[];
+  /** All unread notifications, not only the ones shown. */
+  unread: number;
+}
+
 /**
- * Most recent notifications for the signed-in user (RLS limits rows to their own).
+ * Most recent notifications and the unread count for the signed-in user (RLS limits rows to their own).
  * The shell renders on every page, so a failed query shows an empty bell instead of breaking the page.
  */
-export async function listRecentNotifications(): Promise<BellNotification[]> {
+export async function listRecentNotifications(): Promise<BellData> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("notifications")
-    .select("id,title,body,link,read_at,created_at")
-    .order("created_at", { ascending: false })
-    .limit(NOTIFICATIONS.bellLimit);
-  if (error) {
-    logger.warn("notifications.list_failed", { code: error.code });
-    return [];
+  const [list, unread] = await Promise.all([
+    supabase
+      .from("notifications")
+      .select("id,title,body,link,read_at,created_at")
+      .order("created_at", { ascending: false })
+      .limit(NOTIFICATIONS.bellLimit),
+    supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null),
+  ]);
+  if (list.error || unread.error) {
+    logger.warn("notifications.list_failed", { code: (list.error ?? unread.error)?.code });
+    return { items: [], unread: 0 };
   }
-  return ((data ?? []) as NotificationRow[]).map(toBellNotification);
+  return {
+    items: ((list.data ?? []) as NotificationRow[]).map(toBellNotification),
+    unread: unread.count ?? 0,
+  };
+}
+
+/** Marks every unread notification of the signed-in user as read. RLS allows only `read_at` on own rows. */
+export async function markAllNotificationsRead(): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("notifications")
+    .update({ read_at: new Date().toISOString() })
+    .is("read_at", null);
+  if (error) {
+    logger.warn("notifications.mark_read_failed", { code: error.code });
+    throw new Error("mark_read_failed");
+  }
 }

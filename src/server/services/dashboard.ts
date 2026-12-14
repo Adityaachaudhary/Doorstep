@@ -1,3 +1,12 @@
+import "server-only";
+import { DASHBOARD } from "@/config/constants";
+import {
+  buildActivity,
+  type ActivityEvent,
+  type ApplicationActivityRow,
+  type OutreachActivityRow,
+} from "@/lib/dashboard/activity";
+import { logger } from "@/lib/logger";
 import type { OnboardingStatus } from "@/lib/onboarding";
 import { createClient } from "@/lib/supabase/server";
 import { getOnboardingData } from "./onboarding";
@@ -5,68 +14,107 @@ import { getOnboardingData } from "./onboarding";
 export const OUTREACH_STATUSES = ["draft", "approved", "sent", "failed"] as const;
 export const APPLICATION_STATUSES = ["preparing", "ready_for_review", "approved", "applied"] as const;
 
+/** Latest changed items; `at` is when the item last changed. */
+export interface RecentItem {
+  id: string;
+  status: string;
+  at: string;
+  title: string;
+  company: string;
+}
+
 export interface DashboardData {
   outreachCounts: Record<(typeof OUTREACH_STATUSES)[number], number>;
   applicationCounts: Record<(typeof APPLICATION_STATUSES)[number], number>;
-  recentOutreach: Array<{ id: string; status: string; created_at: string; title: string; company: string }>;
-  recentApplications: Array<{
-    id: string;
-    status: string;
-    created_at: string;
-    title: string;
-    company: string;
-  }>;
+  /** Every outreach email or application, any status: zero means the section shows its empty state. */
+  outreachTotal: number;
+  applicationTotal: number;
+  recentOutreach: RecentItem[];
+  recentApplications: RecentItem[];
+  activity: ActivityEvent[];
   onboarding: OnboardingStatus;
   matchCount: number;
 }
 
 type JoinedJob = { title: string; company_name: string } | { title: string; company_name: string }[] | null;
 const jobOf = (j: JoinedJob) => (Array.isArray(j) ? j[0] : j);
+const titled = <T extends { job: JoinedJob }>(r: T) => ({
+  title: jobOf(r.job)?.title ?? "Job",
+  company: jobOf(r.job)?.company_name ?? "",
+});
 
-/** Counts and recent items for the dashboard. RLS limits every query to the signed-in user. */
+/**
+ * Counts, recent items and activity for the dashboard. RLS limits every query to the signed-in user. Each
+ * count is a database count (head request), so the figures equal the rows behind the filtered lists.
+ */
 export async function getDashboardData(userId: string): Promise<DashboardData> {
   const supabase = await createClient();
 
-  const [outreach, applications, recentOutreach, recentApplications, onboarding, matches] = await Promise.all(
-    [
-      supabase.from("outreach_messages").select("status").limit(1000),
-      supabase.from("direct_applications").select("status").limit(1000),
-      supabase
-        .from("outreach_messages")
-        .select("id,status,created_at,job:jobs(title,company_name)")
-        .order("created_at", { ascending: false })
-        .limit(5),
-      supabase
-        .from("direct_applications")
-        .select("id,status,created_at,job:jobs(title,company_name)")
-        .order("created_at", { ascending: false })
-        .limit(5),
-      getOnboardingData(userId),
-      supabase.from("job_matches").select("job_id", { count: "exact", head: true }).neq("state", "hidden"),
-    ],
-  );
-
-  const tally = <K extends string>(rows: Array<{ status: string }> | null, keys: readonly K[]) => {
-    const out = Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>;
-    for (const row of rows ?? [])
-      if ((keys as readonly string[]).includes(row.status)) out[row.status as K] += 1;
-    return out;
+  const countOf = async (table: "outreach_messages" | "direct_applications", status?: string) => {
+    let query = supabase.from(table).select("id", { count: "exact", head: true });
+    if (status) query = query.eq("status", status);
+    const { count, error } = await query;
+    if (error) logger.warn("dashboard.count_failed", { code: error.code });
+    return count ?? 0;
   };
 
-  const shape = (rows: unknown) =>
-    ((rows ?? []) as Array<{ id: string; status: string; created_at: string; job: JoinedJob }>).map((r) => ({
-      id: r.id,
-      status: r.status,
-      created_at: r.created_at,
-      title: jobOf(r.job)?.title ?? "Job",
-      company: jobOf(r.job)?.company_name ?? "",
-    }));
+  const [
+    outreachCounts,
+    applicationCounts,
+    outreachTotal,
+    applicationTotal,
+    outreachRows,
+    applicationRows,
+    onboarding,
+    matches,
+  ] = await Promise.all([
+    Promise.all(OUTREACH_STATUSES.map((s) => countOf("outreach_messages", s))),
+    Promise.all(APPLICATION_STATUSES.map((s) => countOf("direct_applications", s))),
+    countOf("outreach_messages"),
+    countOf("direct_applications"),
+    supabase
+      .from("outreach_messages")
+      .select("id,status,created_at,updated_at,approved_at,sent_at,error_code,job:jobs(title,company_name)")
+      .order("updated_at", { ascending: false })
+      .limit(DASHBOARD.activityRows),
+    supabase
+      .from("direct_applications")
+      .select("id,status,created_at,updated_at,docs_approved_at,applied_at,job:jobs(title,company_name)")
+      .order("updated_at", { ascending: false })
+      .limit(DASHBOARD.activityRows),
+    getOnboardingData(userId),
+    supabase.from("job_matches").select("job_id", { count: "exact", head: true }).neq("state", "hidden"),
+  ]);
+
+  const outreach = (
+    (outreachRows.data ?? []) as Array<Omit<OutreachActivityRow, "title" | "company"> & { job: JoinedJob }>
+  ).map((r) => ({ ...r, ...titled(r) }));
+  const applications = (
+    (applicationRows.data ?? []) as Array<
+      Omit<ApplicationActivityRow, "title" | "company"> & { job: JoinedJob }
+    >
+  ).map((r) => ({ ...r, ...titled(r) }));
+
+  // Rows arrive newest change first.
+  const recent = (
+    rows: Array<{ id: string; status: string; updated_at: string; title: string; company: string }>,
+  ) =>
+    rows
+      .slice(0, DASHBOARD.recentItems)
+      .map(({ id, status, updated_at, title, company }) => ({ id, status, at: updated_at, title, company }));
 
   return {
-    outreachCounts: tally(outreach.data as Array<{ status: string }> | null, OUTREACH_STATUSES),
-    applicationCounts: tally(applications.data as Array<{ status: string }> | null, APPLICATION_STATUSES),
-    recentOutreach: shape(recentOutreach.data),
-    recentApplications: shape(recentApplications.data),
+    outreachCounts: Object.fromEntries(
+      OUTREACH_STATUSES.map((s, i) => [s, outreachCounts[i] ?? 0]),
+    ) as DashboardData["outreachCounts"],
+    applicationCounts: Object.fromEntries(
+      APPLICATION_STATUSES.map((s, i) => [s, applicationCounts[i] ?? 0]),
+    ) as DashboardData["applicationCounts"],
+    outreachTotal,
+    applicationTotal,
+    recentOutreach: recent(outreach),
+    recentApplications: recent(applications),
+    activity: buildActivity(outreach, applications, DASHBOARD.activityItems),
     onboarding: onboarding.status,
     matchCount: matches.count ?? 0,
   };
