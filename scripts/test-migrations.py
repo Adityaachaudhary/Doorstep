@@ -255,13 +255,7 @@ def main():
     cur.execute("insert into public.outreach_messages (user_id, job_id, contact_id, subject, body) values (%s,%s,%s,'s','b') returning id", (u1, out_jobs[3], contact))
     suppressed = cur.fetchone()[0]
     check("suppressed address cannot be approved", expect_error("select public.approve_outreach(%s,%s,5,4,9)", (u1, suppressed)))
-    cur.execute("update public.outreach_messages set scheduled_for = now() - interval '1 minute' where id=%s", (msg_ids[0],))
-    cur.execute("select count(*) from public.claim_due_outreach(10)")
-    check("due approved message is claimed once", cur.fetchone()[0] == 1)
-    cur.execute("select status from public.outreach_messages where id=%s", (msg_ids[0],))
-    check("claimed message is sending", cur.fetchone()[0] == "sending")
-    cur.execute("select count(*) from public.claim_due_outreach(10)")
-    check("claim does not return sending messages", cur.fetchone()[0] == 0)
+    # Claiming for sending is checked in the T22 section (claim_outreach_sends, migration 0021).
 
     # --- search runs and usage
     cur.execute("select public.request_job_search(%s,'manual')", (u1,))
@@ -849,6 +843,210 @@ def main():
         check(f"{role} cannot call unapprove_outreach", expect_error("select public.unapprove_outreach(%s,%s)", (u1, d3)))
     as_role("authenticated", u1)
     check("user cannot write ai_flags on an email", expect_error("update public.outreach_messages set ai_flags='{}' where id=%s", (d3,)))
+    as_role("postgres")
+
+    # --- T22: sending engine (0021)
+    as_role("postgres")
+    check("migration 0021 can be run a second time",
+          not expect_error(open(os.path.join(ROOT, "supabase", "migrations", "0021_outreach_sending.sql")).read()))
+    check("the unchecked claim_due_outreach is gone",
+          expect_error("select public.claim_due_outreach(1)"))
+    # Earlier sections leave approved and sending rows behind; take them out of this section's way.
+    cur.execute("update public.outreach_messages set status='cancelled' where status in ('approved','sending')")
+    s1, s2, s3 = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+    cur.execute("insert into auth.users (id, email, raw_user_meta_data) values (%s,'s1@x.test','{\"full_name\":\"Sam One\"}'), (%s,'s2@x.test','{}'), (%s,'s3@x.test','{}')", (s1, s2, s3))
+    cur.execute("update public.profiles set plan='starter', full_name='Sam One' where id=%s", (s1,))
+    cur.execute("update public.profiles set plan='pro' where id=%s", (s2,))
+    for uid in (s1, s2, s3):
+        cur.execute("insert into public.gmail_connections (user_id, google_email, refresh_token_encrypted) values (%s,%s,'v1.enc.tok')", (uid, f"{uid[:6]}@gmail.test"))
+    send_co = add_company("Send Co", "sendco.test")
+    cur.execute("insert into public.contacts (company_id, full_name, email, email_status, source) values (%s,'Lee','lee@sendco.test','valid','mock') returning id", (send_co,))
+    lee = cur.fetchone()[0]
+    cur.execute("insert into public.contacts (company_id, full_name, email, email_status, source) values (%s,'Opted','opted@sendco.test','valid','mock') returning id", (send_co,))
+    opted = cur.fetchone()[0]
+    cur.execute("insert into public.contacts (company_id, full_name, email, email_status, source) values (%s,'Mine','mine@sendco.test','valid','mock') returning id", (send_co,))
+    mine = cur.fetchone()[0]
+    cur.execute("insert into public.suppression_list (email, reason, source) values ('opted@sendco.test','opt_out','optout_page')")
+    cur.execute("insert into public.user_do_not_contact (user_id, email) values (%s,'mine@sendco.test')", (s2,))
+    send_n = [0]
+
+    def queued(uid, contact_id, status="approved", due="now() - interval '1 minute'"):
+        send_n[0] += 1
+        cur.execute("""insert into public.jobs (source, source_kind, source_job_id, company_id, company_name, title, apply_url, dedupe_hash, route)
+                       values ('t22','api',%s,%s,'Send Co','Analyst','https://x.example',%s,'outreach') returning id""", (f"s{send_n[0]}", send_co, f"t22s{send_n[0]}"))
+        job = cur.fetchone()[0]
+        cur.execute("insert into public.job_matches (user_id, job_id, score) values (%s,%s,60)", (uid, job))
+        approved = "now()" if status != "draft" else "null"
+        cur.execute(f"""insert into public.outreach_messages (user_id, job_id, contact_id, subject, body, status, approved_at, scheduled_for)
+                        values (%s,%s,%s,'Hello','Body text',%s,{approved},{due if status != 'draft' else 'null'}) returning id, idempotency_key""",
+                    (uid, job, contact_id, status))
+        return cur.fetchone()
+
+    caps = '{"free":{"daily":0,"monthly":0},"starter":{"daily":10,"monthly":60},"pro":{"daily":25,"monthly":300}}'
+
+    def claim(limit=10, spacing=4, plan_caps=caps):
+        cur.execute("select out_message_id, out_user_id, out_idempotency_key, out_to_email, out_from_email, out_from_name, out_refresh_token_encrypted, out_optout_token from public.claim_outreach_sends(%s,%s::jsonb,15,%s,9,15)",
+                    (limit, plan_caps, spacing))
+        return cur.fetchall()
+
+    def status_of(mid):
+        cur.execute("select status, error_code from public.outreach_messages where id=%s", (mid,))
+        return cur.fetchone()
+
+    def sent_usage(uid):
+        cur.execute("select coalesce(sum(count),0) from public.usage_counters where user_id=%s and metric='outreach_sent'", (uid,))
+        return cur.fetchone()[0]
+
+    def notes_of(uid, kind):
+        cur.execute("select count(*) from public.notifications where user_id=%s and type=%s", (uid, kind))
+        return cur.fetchone()[0]
+
+    as_role("service_role")
+    draft_only = queued(s1, lee, status="draft")
+    a1 = queued(s1, lee)
+    a2 = queued(s1, lee, due="now() - interval '30 seconds'")
+    rows = claim()
+    ids = [r[0] for r in rows]
+    check("a draft (not approved) is never claimed", draft_only[0] not in ids)
+    check("one email per user per call", ids.count(a1[0]) + ids.count(a2[0]) == 1 and a1[0] in ids)
+    r1 = [r for r in rows if r[0] == a1[0]][0]
+    check("claim returns what the send needs", r1[3] == "lee@sendco.test" and r1[5] == "Sam One" and r1[6] == "v1.enc.tok" and len(r1[7]) >= 32)
+    check("claimed email is sending", status_of(a1[0])[0] == "sending")
+    cur.execute("select count(*) from public.optout_tokens where message_id=%s and token=%s", (a1[0], r1[7]))
+    check("claim creates the opt-out token", cur.fetchone()[0] == 1)
+    check("claim counts the monthly send", sent_usage(s1) == 1)
+    check("a claimed email is not claimed again", a1[0] not in [r[0] for r in claim()])
+    cur.execute("select status, scheduled_for > now() from public.outreach_messages where id=%s", (a2[0],))
+    check("spacing moves the next email later and keeps it approved", cur.fetchone() == ("approved", True))
+
+    cur.execute("select public.complete_outreach_send(%s,%s,'gm1','th1')", (a1[0], "wrong-key"))
+    check("complete with the wrong key changes nothing", cur.fetchone()[0] is False)
+    cur.execute("select public.complete_outreach_send(%s,%s,'gm1','th1')", (a1[0], a1[1]))
+    check("complete records the send", cur.fetchone()[0] is True)
+    cur.execute("select status, sent_at is not null, gmail_message_id, gmail_thread_id from public.outreach_messages where id=%s", (a1[0],))
+    check("sent email has sent_at and Gmail ids", cur.fetchone() == ("sent", True, "gm1", "th1"))
+    cur.execute("select public.complete_outreach_send(%s,%s,'gm2','th2')", (a1[0], a1[1]))
+    check("complete twice changes nothing", cur.fetchone()[0] is False)
+    check("the user is told it was sent", notes_of(s1, "outreach_sent") == 1)
+    cur.execute("select public.fail_outreach_send(%s,%s,'gmail_rejected',false)", (a1[0], a1[1]))
+    check("a sent email cannot be failed afterwards", cur.fetchone()[0] is False)
+
+    # Daily cap: the user's own cap, and the plan cap, both hold an email to the next day's window.
+    cur.execute("update public.outreach_messages set sent_at = greatest(date_trunc('day', now() at time zone 'UTC') at time zone 'UTC', now() - interval '10 minutes') where id=%s", (a1[0],))
+    cur.execute("update public.outreach_messages set scheduled_for = now() - interval '1 minute' where id=%s", (a2[0],))
+    as_role("postgres")
+    cur.execute("update public.candidate_profiles set daily_send_cap = 1 where user_id=%s", (s1,))
+    as_role("service_role")
+    check("own daily cap: nothing claimed", a2[0] not in [r[0] for r in claim(spacing=0)])
+    cur.execute("""select status, scheduled_for = (date_trunc('day', now() at time zone 'UTC') at time zone 'UTC') + interval '1 day 9 hours'
+                   from public.outreach_messages where id=%s""", (a2[0],))
+    check("own daily cap: moved to the next day's window, still approved", cur.fetchone() == ("approved", True))
+    as_role("postgres")
+    cur.execute("update public.candidate_profiles set daily_send_cap = 15 where user_id=%s", (s1,))
+    as_role("service_role")
+    cur.execute("update public.outreach_messages set scheduled_for = now() - interval '1 minute' where id=%s", (a2[0],))
+    low = '{"free":{"daily":0,"monthly":0},"starter":{"daily":1,"monthly":60},"pro":{"daily":25,"monthly":300}}'
+    check("plan daily cap: nothing claimed", a2[0] not in [r[0] for r in claim(spacing=0, plan_caps=low)])
+    check("plan daily cap: still approved", status_of(a2[0])[0] == "approved")
+
+    # Re-checks that fail an email for good, with a notification, and send nothing.
+    b_opted = queued(s2, opted)
+    b_mine = queued(s3, mine)  # s3 is on the free plan
+    rows = claim()
+    ids = [r[0] for r in rows]
+    check("suppressed recipient is not claimed", b_opted[0] not in ids)
+    check("suppressed recipient fails as recipient_blocked", status_of(b_opted[0]) == ("failed", "recipient_blocked"))
+    check("free plan is not claimed", status_of(b_mine[0]) == ("failed", "plan_no_sending"))
+    b_dnc = queued(s2, mine)
+    claim()
+    check("the user's own do-not-contact list blocks the send", status_of(b_dnc[0]) == ("failed", "recipient_blocked"))
+    as_role("postgres")
+    cur.execute("update public.contacts set email_status='invalid' where id=%s", (lee,))
+    as_role("service_role")
+    b_invalid = queued(s2, lee)
+    claim()
+    check("a contact no longer valid blocks the send", status_of(b_invalid[0]) == ("failed", "recipient_blocked"))
+    as_role("postgres")
+    cur.execute("update public.contacts set email_status='valid' where id=%s", (lee,))
+    as_role("service_role")
+    cur.execute("update public.gmail_connections set revoked_at = now() where user_id=%s", (s2,))
+    b_gmail = queued(s2, lee)
+    claim()
+    check("a revoked Gmail connection blocks the send", status_of(b_gmail[0]) == ("failed", "gmail_not_connected"))
+    cur.execute("update public.gmail_connections set revoked_at = null where user_id=%s", (s2,))
+    check("each blocked email notifies the user", notes_of(s2, "outreach_failed") == 4)
+    as_role("postgres")
+    cur.execute("insert into public.usage_counters (user_id, metric, period_start, count) values (%s,'outreach_sent',(date_trunc('month', now() at time zone 'utc'))::date,1)", (s2,))
+    as_role("service_role")
+    b_month = queued(s2, lee)
+    one_month = '{"free":{"daily":0,"monthly":0},"starter":{"daily":10,"monthly":60},"pro":{"daily":25,"monthly":1}}'
+    claim(plan_caps=one_month)
+    check("the monthly plan limit blocks the send", status_of(b_month[0]) == ("failed", "monthly_limit"))
+
+    # Failure handling after the send was tried.
+    c1 = queued(s2, lee)
+    check("s2 email is claimed", c1[0] in [r[0] for r in claim(spacing=0)])
+    before = sent_usage(s2)
+    cur.execute("select public.fail_outreach_send(%s,%s,'gmail_rejected',false)", (c1[0], c1[1]))
+    check("a definite failure is recorded", cur.fetchone()[0] is True and status_of(c1[0]) == ("failed", "gmail_rejected"))
+    check("a definite failure refunds the count", sent_usage(s2) == before - 1)
+    c2 = queued(s2, lee)
+    claim(spacing=0)
+    before = sent_usage(s2)
+    cur.execute("select public.fail_outreach_send(%s,%s,'internal',true)", (c2[0], c2[1]))
+    check("an unknown outcome is stored as send_unknown", status_of(c2[0]) == ("failed", "send_unknown"))
+    check("an unknown outcome keeps the count", sent_usage(s2) == before)
+    check("an unknown outcome is not claimed again", c2[0] not in [r[0] for r in claim(spacing=0)])
+    c3 = queued(s2, lee)
+    claim(spacing=0)
+    before = sent_usage(s2)
+    cur.execute("select public.release_outreach_send(%s,%s,10)", (c3[0], c3[1]))
+    cur.execute("select status, scheduled_for > now() from public.outreach_messages where id=%s", (c3[0],))
+    check("a temporary failure goes back to approved for later", cur.fetchone() == ("approved", True))
+    check("a temporary failure refunds the count", sent_usage(s2) == before - 1)
+    cur.execute("select public.release_outreach_send(%s,%s,10)", (c3[0], c3[1]))
+    check("release of an email not sending changes nothing", cur.fetchone()[0] is False)
+    cur.execute("update public.outreach_messages set scheduled_for = now() - interval '1 minute' where id=%s", (c3[0],))
+    claim(spacing=0)
+    cur.execute("select public.fail_outreach_send(%s,%s,'gmail_auth',false)", (c3[0], c3[1]))
+    cur.execute("select revoked_at is not null from public.gmail_connections where user_id=%s", (s2,))
+    check("gmail_auth marks the Gmail connection revoked", cur.fetchone()[0] is True)
+    cur.execute("update public.gmail_connections set revoked_at = null where user_id=%s", (s2,))
+
+    # Stuck in 'sending': outcome unknown, failed and never sent again.
+    c4 = queued(s2, lee)
+    claim(spacing=0)
+    as_role("postgres")
+    cur.execute("set session_replication_role = replica")
+    cur.execute("update public.outreach_messages set updated_at = now() - interval '20 minutes' where id=%s", (c4[0],))
+    cur.execute("set session_replication_role = origin")
+    as_role("service_role")
+    notes_before = notes_of(s2, "outreach_failed")
+    check("a stuck email is not returned", c4[0] not in [r[0] for r in claim(spacing=0)])
+    check("a stuck email fails as send_unknown", status_of(c4[0]) == ("failed", "send_unknown"))
+    check("the user is told to check Gmail", notes_of(s2, "outreach_failed") == notes_before + 1)
+
+    # The user retries a failed email: back to draft, approved again, same opt-out token.
+    cur.execute("select token from public.optout_tokens where message_id=%s", (c3[0],))
+    token_before = cur.fetchone()[0]
+    check("another user cannot retry it", expect_error("select public.retry_outreach(%s,%s)", (s1, c3[0])))
+    cur.execute("select status, approved_at, error_code from public.retry_outreach(%s,%s)", (s2, c3[0]))
+    check("retry moves a failed email back to draft", cur.fetchone() == ("draft", None, None))
+    check("retry of a draft is refused", expect_error("select public.retry_outreach(%s,%s)", (s2, c3[0])))
+    cur.execute("select public.approve_outreach(%s,%s,25,0,9)", (s2, c3[0]))
+    cur.execute("update public.outreach_messages set scheduled_for = now() - interval '1 minute' where id=%s", (c3[0],))
+    again = [r for r in claim(spacing=0) if r[0] == c3[0]]
+    check("a retried email is sent with the same opt-out token", len(again) == 1 and again[0][7] == token_before)
+
+    for role in ("authenticated", "anon"):
+        as_role(role, s1 if role == "authenticated" else None)
+        check(f"{role} cannot claim sends", expect_error("select * from public.claim_outreach_sends(1,'{}'::jsonb,15,4,9,15)"))
+        check(f"{role} cannot complete a send", expect_error("select public.complete_outreach_send(%s,%s,'g','t')", (c3[0], c3[1])))
+        check(f"{role} cannot fail a send", expect_error("select public.fail_outreach_send(%s,%s,'x',false)", (c3[0], c3[1])))
+        check(f"{role} cannot release a send", expect_error("select public.release_outreach_send(%s,%s,1)", (c3[0], c3[1])))
+        check(f"{role} cannot retry an email", expect_error("select public.retry_outreach(%s,%s)", (s2, c3[0])))
+    as_role("authenticated", s2)
+    check("user cannot read opt-out tokens", expect_error("select token from public.optout_tokens") or (cur.execute("select count(*) from public.optout_tokens") or cur.fetchone()[0] == 0))
     as_role("postgres")
 
     conn.rollback()

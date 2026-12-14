@@ -415,7 +415,11 @@ export async function approveOutreach(userId: string, id: string): Promise<{ sch
   return { scheduledFor: (data as { scheduled_for: string | null }).scheduled_for };
 }
 
-async function transition(fn: "unapprove_outreach" | "skip_outreach", userId: string, id: string) {
+async function transition(
+  fn: "unapprove_outreach" | "skip_outreach" | "retry_outreach",
+  userId: string,
+  id: string,
+) {
   const { error } = await createAdminClient().rpc(fn, { p_user_id: userId, p_id: id });
   if (error) throw toAppError(error.message, "outreach.transition_failed", error.code);
 }
@@ -425,3 +429,6 @@ export const unapproveOutreach = (userId: string, id: string) => transition("una
 
 /** Skip a draft or cancel an approved email before sending starts. */
 export const skipOutreach = (userId: string, id: string) => transition("skip_outreach", userId, id);
+
+/** The user retries a failed email: it goes back to draft and must be approved again (never automatic). */
+export const retryOutreach = (userId: string, id: string) => transition("retry_outreach", userId, id);

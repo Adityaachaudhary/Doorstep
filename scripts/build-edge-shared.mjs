@@ -54,6 +54,13 @@ const FILES = {
   "src/lib/applications/validate.ts": "applications-validate.ts",
   "src/lib/applications/prepare.ts": "applications-prepare.ts",
   "src/lib/applications/prepare-store.ts": "applications-prepare-store.ts",
+  "src/config/plans.ts": "plans.ts",
+  "src/lib/base64.ts": "base64.ts",
+  "src/lib/gmail/crypto.ts": "gmail-crypto.ts",
+  "src/lib/gmail/mime.ts": "gmail-mime.ts",
+  "src/lib/gmail/send.ts": "gmail-send.ts",
+  "src/lib/outreach/send.ts": "outreach-send.ts",
+  "src/lib/outreach/send-store.ts": "outreach-send-store.ts",
 };
 
 const ALIASES = Object.fromEntries(

@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DraftEditor } from "@/components/features/outreach/draft-editor";
+import { RetrySendButton } from "@/components/features/outreach/retry-send-button";
 import { LocalTime } from "@/components/ui/local-time";
 import { Panel } from "@/components/ui/panel";
+import { canRetrySend, sendFailureMessage } from "@/lib/outreach/send";
 import { requireUser } from "@/server/services/auth";
 import { getOutreachDraft } from "@/server/services/outreach";
 
@@ -47,8 +49,15 @@ export default async function OutreachDraftPage({ params }: { params: Promise<{ 
       ) : null}
       {draft.status === "failed" ? (
         <Panel className="mb-6">
-          <p className="font-semibold">This email could not be sent</p>
-          <p className="text-body-sm text-fg-muted">Reason code: {draft.errorCode ?? "unknown"}</p>
+          <p className="font-semibold">
+            {draft.errorCode === "send_unknown"
+              ? "This email may not have been sent"
+              : "This email was not sent"}
+          </p>
+          <p className="mt-1 text-body-sm text-fg-muted">{sendFailureMessage(draft.errorCode)}</p>
+          {canRetrySend(draft.errorCode) ? (
+            <RetrySendButton id={draft.id} unknownOutcome={draft.errorCode === "send_unknown"} />
+          ) : null}
         </Panel>
       ) : null}
       {draft.status === "cancelled" ? (

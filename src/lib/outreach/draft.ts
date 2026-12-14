@@ -8,6 +8,7 @@ import { candidateForPrompt } from "@/lib/applications/tailor";
 import { flagUnsupported, type AiFlag } from "@/lib/applications/validate";
 import { dropNulls, isEmptyProfile } from "@/lib/documents/resume-structure";
 import { AppError } from "@/lib/errors";
+import { OPT_OUT_LINE } from "@/lib/gmail/mime";
 
 /**
  * Outreach drafts (task T21, appflow.md 10). Pure apart from the model call passed in: what the model sees,
@@ -153,8 +154,8 @@ export function outreachControls(status: OutreachStatus, gmailConnected: boolean
 }
 
 /** The opt-out line every email ends with (the link is made per email when it is sent, task T22). */
-export const OPT_OUT_PREVIEW =
-  "If you would rather not hear from me, opt out here and I will not contact you again: [opt-out link]";
+/** The footer as the editor shows it; the real link is added when the email is sent (T22). */
+export const OPT_OUT_PREVIEW = `${OPT_OUT_LINE} [opt-out link]`;
 
 /** Messages for the reasons the outreach functions raise (migrations 0008 and 0020). */
 export const OUTREACH_ERRORS: Record<string, [AppError["code"], string]> = {

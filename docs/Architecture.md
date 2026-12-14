@@ -348,7 +348,12 @@ export interface LinkedInProfileProvider {
 
 // src/lib/gmail/send.ts
 export interface MailSender {
-  send(input: { userId: string; to: string; subject: string; bodyText: string; idempotencyKey: string }): Promise<{ messageId: string; threadId: string }>;
+  // raw: the RFC 2822 email with the opt-out footer (lib/gmail/mime.ts). Never throws: "unknown" means it may
+  // have been sent and must not be retried (T22).
+  send(mail: { refreshTokenEncrypted: string; raw: string }): Promise<
+    | { status: "sent"; messageId: string | null; threadId: string | null }
+    | { status: "not_sent"; code: string; retry: boolean }
+    | { status: "unknown" }>;
 }
 ```
 

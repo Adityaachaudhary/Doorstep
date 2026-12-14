@@ -10,6 +10,7 @@ import { getCurrentUser } from "@/server/services/auth";
 import {
   approveOutreach,
   createOutreachDraft,
+  retryOutreach,
   saveOutreachDraft,
   skipOutreach,
   unapproveOutreach,
@@ -79,6 +80,14 @@ export async function unapproveOutreachAction(id: unknown): Promise<ActionResult
 }
 
 /** Skip a draft, or cancel an approved email before it is sent. */
+export async function retryOutreachAction(id: unknown): Promise<ActionResult<null>> {
+  return run("outreach.retry_error", id, async (userId, messageId) => {
+    await retryOutreach(userId, messageId);
+    revalidatePath(`/outreach/${messageId}`);
+    return null;
+  });
+}
+
 export async function skipOutreachAction(id: unknown): Promise<ActionResult<null>> {
   return run("outreach.skip_error", id, async (userId, messageId) => {
     await skipOutreach(userId, messageId);

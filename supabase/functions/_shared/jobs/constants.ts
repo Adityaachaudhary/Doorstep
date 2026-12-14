@@ -19,6 +19,12 @@ export const OUTREACH = {
   draftMaxWords: 150,
   /** Upper bound for the draft model call (subject and body as JSON). */
   draftMaxTokens: 700,
+  /** Emails one `send-outreach` call sends (Cron every 5 minutes; at most one per user per call). */
+  sendsPerCall: 10,
+  /** An email left in 'sending' this long is failed as send_unknown and never sent again. */
+  sendStuckMinutes: 15,
+  /** After a temporary failure before sending (Google unreachable, rate limit), try again after this long. */
+  sendRetryMinutes: 10,
   followupAfterDays: 5, // V1.1
 } as const;
 
