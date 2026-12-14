@@ -6,6 +6,7 @@ import { RESUME_PARSING } from "@/config/constants";
 import { isSupabaseConfigured } from "@/config/env";
 import { fail, ok, toFailure, type ActionResult } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
 import { resumeEditorSchema } from "@/lib/validation/resume";
 import { getCurrentUser } from "@/server/services/auth";
 import {
@@ -47,6 +48,7 @@ export async function uploadResumeAction(formData: FormData): Promise<ActionResu
     if (!(file instanceof File) || file.size === 0) {
       return fail("VALIDATION", "Choose your resume file.", { resume: ["Choose your resume file."] });
     }
+    enforceUserRateLimit("resumeUpload", userId);
     const resume = await uploadResume(userId, file);
     await refreshSearchProfile(userId);
     refresh();
@@ -94,6 +96,7 @@ export async function readResumeAction(
     if (!userId) return fail("UNAUTHENTICATED", "Sign in to continue.");
     const id = resumeIdSchema.safeParse(resumeId);
     if (!id.success) return fail("VALIDATION", "This resume no longer exists.");
+    enforceUserRateLimit("resumeRead", userId);
     const result = await readResume(userId, id.data, { restructure: restructure === true });
     await refreshSearchProfile(userId);
     refresh();
@@ -119,6 +122,7 @@ export async function pasteResumeTextAction(
     if (!id.success) return fail("VALIDATION", "This resume no longer exists.");
     const text = pastedSchema.safeParse(pasted);
     if (!text.success) return fail("VALIDATION", text.error.issues[0]?.message ?? "Paste your resume text.");
+    enforceUserRateLimit("resumeRead", userId);
     const result = await savePastedResumeText(userId, id.data, text.data);
     await refreshSearchProfile(userId);
     refresh();

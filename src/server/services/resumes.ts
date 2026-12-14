@@ -98,7 +98,7 @@ async function removeResume(userId: string, row: ResumeRow): Promise<void> {
   const supabase = await createClient();
   const { error: storageError } = await supabase.storage.from(BUCKET).remove([row.file_path]);
   if (storageError) {
-    logger.error("resumes.storage_delete_failed", { docId: row.id, reason: storageError.message });
+    logger.error("resumes.storage_delete_failed", { docId: row.id, reason: storageError.name });
     throw new AppError("INTERNAL", "Your resume was not deleted. Try again in a moment.");
   }
   const { error } = await supabase.from("resumes").delete().eq("id", row.id).eq("user_id", userId);
@@ -129,7 +129,7 @@ export async function uploadResume(userId: string, file: File): Promise<ResumeSu
     .from(BUCKET)
     .upload(path, bytes, { contentType: RESUME_MIME[type], upsert: false });
   if (storageError) {
-    logger.error("resumes.storage_upload_failed", { reason: storageError.message });
+    logger.error("resumes.storage_upload_failed", { reason: storageError.name });
     throw new AppError("INTERNAL", "Your resume was not uploaded. Try again in a moment.");
   }
 
@@ -193,7 +193,7 @@ export async function createResumeDownloadUrl(userId: string, resumeId: string):
     .from(BUCKET)
     .createSignedUrl(row.file_path, RESUMES.signedUrlSeconds, { download: row.original_filename });
   if (error || !data?.signedUrl) {
-    logger.error("resumes.signed_url_failed", { reason: error?.message });
+    logger.error("resumes.signed_url_failed", { reason: error?.name });
     throw new AppError("INTERNAL", "The download link could not be created. Try again in a moment.");
   }
   return data.signedUrl;

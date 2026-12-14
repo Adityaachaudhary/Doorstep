@@ -105,6 +105,22 @@ export const DASHBOARD = {
   activityItems: 10,
 } as const;
 
+/**
+ * Per-user limits per minute for actions that call the AI, read files or queue work (rules.md section 10,
+ * reviewed in T31). Monthly plan limits still apply on top; these stop bursts and repeated paid calls.
+ */
+export const RATE_LIMITS = {
+  outreachDraft: 6,
+  outreachApprove: 20,
+  applicationPrepare: 6,
+  applicationRegenerate: 6,
+  resumeUpload: 5,
+  resumeRead: 5,
+  linkedinImport: 5,
+} as const;
+
+export type RateLimitScope = keyof typeof RATE_LIMITS;
+
 export const ACCOUNT = {
   /** Typed by the user to confirm account deletion (appflow.md 13). */
   deleteConfirmPhrase: "delete my account",

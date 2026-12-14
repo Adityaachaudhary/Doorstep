@@ -1238,6 +1238,172 @@ def main():
           or (cur.execute("select plan::text from public.profiles where id=%s", (b1,)) or cur.fetchone()[0] == "free"))
     as_role("postgres")
 
+    # --- T31: RLS suite over every table, two users (DATABASE.md section 5, rules.md section 12)
+    as_role("postgres")
+    cur.execute("""select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                   where n.nspname = 'public' and c.relkind = 'r' order by 1""")
+    all_tables = cur.fetchall()
+    check("every public table has RLS enabled", all(rls for _, rls in all_tables) and len(all_tables) >= 20)
+    no_rls = [t for t, rls in all_tables if not rls]
+    if no_rls:
+        print("   tables without RLS:", no_rls)
+    cur.execute("""select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                   where n.nspname = 'public' and c.relkind = 'v'
+                     and not coalesce((select option_value = 'true' from pg_options_to_table(c.reloptions)
+                                       where option_name = 'security_invoker'), false)""")
+    check("every public view runs with the caller's permissions (security_invoker)", cur.fetchall() == [])
+
+    # Owner column per user-owned table: user_id, or id for profiles.
+    cur.execute("""select c.table_name, c.column_name from information_schema.columns c
+                   join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name
+                   where c.table_schema = 'public' and t.table_type = 'BASE TABLE'
+                     and (c.column_name = 'user_id' or (c.table_name = 'profiles' and c.column_name = 'id'))
+                   order by 1""")
+    owned_tables = cur.fetchall()
+    owned_names = {t for t, _ in owned_tables}
+    # Pick the user with rows in the most tables as A; B is a fresh user with their own profile.
+    best, best_cov = None, -1
+    cur.execute("select id from auth.users")
+    for (uid,) in cur.fetchall():
+        cov = 0
+        for table, column in owned_tables:
+            cur.execute(f"select exists (select 1 from public.{table} where {column} = %s)", (uid,))
+            cov += cur.fetchone()[0]
+        if cov > best_cov:
+            best, best_cov = uid, cov
+    user_a = best
+    user_b = str(uuid.uuid4())
+    cur.execute("insert into auth.users (id, email, raw_user_meta_data) values (%s,'rls-b@x.test','{}')", (user_b,))
+    # Make sure A has a row in the tables the earlier sections may not have filled.
+    cur.execute("insert into public.gmail_connections (user_id, google_email, refresh_token_encrypted, scopes) values (%s,'a@gmail.test','enc',array['gmail.send']) on conflict (user_id) do nothing", (user_a,))
+    cur.execute("insert into public.user_do_not_contact (user_id, email) values (%s,'nobody@a.test') on conflict do nothing", (user_a,))
+    cur.execute("insert into public.subscriptions (user_id, stripe_customer_id) values (%s,'cus_rls_a') on conflict (user_id) do nothing", (user_a,))
+    cur.execute("insert into public.usage_counters (user_id, metric, period_start, count) values (%s,'ats_checks',date_trunc('month', now())::date, 1) on conflict do nothing", (user_a,))
+    cur.execute("insert into public.notifications (user_id, type, title) values (%s,'rls','RLS check')", (user_a,))
+    cur.execute("insert into storage.objects (bucket_id, name, owner) values ('documents', %s, %s)", (f"{user_a}/resume/x/cv.pdf", user_a))
+    cur.execute("insert into public.resumes (user_id, file_path, original_filename, mime_type) values (%s, %s, 'cv.pdf', 'application/pdf') returning id", (user_a, f"{user_a}/resume/x/cv.pdf"))
+    a_resume = cur.fetchone()[0]
+    cur.execute("insert into public.ats_checks (user_id, resume_id, score) values (%s,%s,70)", (user_a, a_resume))
+    cur.execute("insert into public.linkedin_imports (user_id, source) values (%s,'paste')", (user_a,))
+    a_rows = {}
+    for table, column in owned_tables:
+        cur.execute(f"select count(*) from public.{table} where {column} = %s", (user_a,))
+        a_rows[table] = cur.fetchone()[0]
+    empty_for_a = sorted(t for t, n in a_rows.items() if n == 0)
+    check(f"user A has rows in every user-owned table ({len(a_rows)} tables)", empty_for_a == [] and len(a_rows) >= 12)
+    if empty_for_a:
+        print("   user-owned tables with no row for A (checked for writes only):", empty_for_a)
+
+    as_role("authenticated", user_b)
+    leaks, writes = [], []
+    for table, column in owned_tables:
+        try:
+            cur.execute("savepoint r")
+            cur.execute(f"select count(*) from public.{table} where {column} = %s", (user_a,))
+            if cur.fetchone()[0] != 0:
+                leaks.append(table)
+            cur.execute("release savepoint r")
+        except psycopg2.Error:
+            cur.execute("rollback to savepoint r")  # no select privilege at all: nothing readable
+        for sql in (f"update public.{table} set {column} = {column} where {column} = %s",
+                    f"delete from public.{table} where {column} = %s"):
+            try:
+                cur.execute("savepoint r")
+                cur.execute(sql, (user_a,))
+                if cur.rowcount not in (0, -1):
+                    writes.append((table, sql.split()[0]))
+                cur.execute("release savepoint r")
+            except psycopg2.Error:
+                cur.execute("rollback to savepoint r")
+    check("user B reads none of user A's rows in any table", leaks == [])
+    check("user B changes or deletes none of user A's rows in any table", writes == [])
+    if leaks or writes:
+        print("   leaks:", leaks, "writes:", writes)
+    inserts_ok = []
+    for table in ("resumes", "linkedin_imports", "user_do_not_contact", "notifications", "outreach_messages",
+                  "direct_applications", "job_matches", "candidate_profiles", "gmail_connections"):
+        cols = {"resumes": "(user_id, file_path, original_filename, mime_type) values (%s,'x','x','application/pdf')",
+                "linkedin_imports": "(user_id, source) values (%s,'paste')",
+                "user_do_not_contact": "(user_id, email) values (%s,'b-made@x.test')",
+                "notifications": "(user_id, type, title) values (%s,'x','x')",
+                "outreach_messages": "(user_id, job_id, contact_id, subject, body) select %s, job_id, contact_id, 's', 'b' from public.outreach_messages limit 1",
+                "direct_applications": "(user_id, job_id, resume_id) select %s, job_id, resume_id from public.direct_applications limit 1",
+                "job_matches": "(user_id, job_id, score) select %s, id, 1 from public.jobs limit 1",
+                "candidate_profiles": "(user_id) values (%s)",
+                "gmail_connections": "(user_id, google_email, refresh_token_encrypted) values (%s,'x@x.test','x')"}[table]
+        if not expect_error(f"insert into public.{table} {cols}", (user_a,)):
+            inserts_ok.append(table)
+    check("user B cannot create rows owned by user A", inserts_ok == [])
+    cur.execute("select count(*) from storage.objects where name like %s", (f"{user_a}/%",))
+    check("user B cannot see user A's stored files", cur.fetchone()[0] == 0)
+    check("user B cannot upload into user A's folder",
+          expect_error("insert into storage.objects (bucket_id, name, owner) values ('documents', %s, %s)", (f"{user_a}/resume/y/cv.pdf", user_b)))
+    cur.execute("delete from storage.objects where name like %s", (f"{user_a}/%",))
+    check("user B cannot delete user A's stored files", cur.rowcount == 0)
+
+    shared_writes = []
+    for table in ("companies", "jobs", "contacts"):
+        for sql in (f"update public.{table} set id = id", f"delete from public.{table}"):
+            if not expect_error(sql):
+                cur.execute("savepoint r")
+                cur.execute(sql)
+                n = cur.rowcount
+                cur.execute("rollback to savepoint r")
+                if n:
+                    shared_writes.append((table, sql.split()[0]))
+    check("users cannot change shared companies, jobs or contacts", shared_writes == [])
+
+    service_only = [t for t, _ in all_tables if t not in owned_names and t not in ("companies", "jobs", "contacts")]
+    readable_service = []
+    for table in service_only:
+        try:
+            cur.execute("savepoint r")
+            cur.execute(f"select count(*) from public.{table}")
+            if cur.fetchone()[0] != 0:
+                readable_service.append(table)
+            cur.execute("release savepoint r")
+        except psycopg2.Error:
+            cur.execute("rollback to savepoint r")
+    check("users cannot read service-only tables", readable_service == [])
+    if readable_service:
+        print("   readable service-only tables:", readable_service)
+
+    as_role("anon")
+    anon_reads = []
+    for table, _ in all_tables:
+        try:
+            cur.execute("savepoint r")
+            cur.execute(f"select count(*) from public.{table}")
+            if cur.fetchone()[0] != 0:
+                anon_reads.append(table)
+            cur.execute("release savepoint r")
+        except psycopg2.Error:
+            cur.execute("rollback to savepoint r")
+    check("anonymous visitors cannot read any table", anon_reads == [])
+    if anon_reads:
+        print("   anon can read:", anon_reads)
+    check("anonymous visitors cannot list stored files",
+          expect_error("select name from storage.objects")
+          or (cur.execute("select count(*) from storage.objects") or cur.fetchone()[0] == 0))
+
+    # Send guards from the client side: a user can never queue or send an email directly.
+    as_role("authenticated", user_a)
+    cur.execute("select id from public.outreach_messages where status = 'draft' limit 1")
+    draft = cur.fetchone()
+    if draft:
+        check("send guard: a user cannot mark their draft as sending",
+              expect_error("update public.outreach_messages set status='sending' where id=%s", (draft[0],)))
+        check("send guard: a user cannot mark their draft as sent",
+              expect_error("update public.outreach_messages set status='sent', sent_at=now() where id=%s", (draft[0],)))
+        check("send guard: a user cannot move the send time",
+              expect_error("update public.outreach_messages set scheduled_for=now() where id=%s", (draft[0],)))
+    for fn in ("public.claim_outreach_sends(10, '{}'::jsonb, 1, 1, 0, 15)",
+               "public.approve_outreach(%s, gen_random_uuid(), 2, 4, 9)",
+               "public.complete_outreach_send(gen_random_uuid(), 'k', 'm', 't')"):
+        params = (user_a,) if "%s" in fn else None
+        check(f"send guard: a user cannot call {fn.split('(')[0]}", expect_error(f"select {fn}", params))
+    as_role("postgres")
+
     # --- T26: export reads and account deletion (no migration)
     as_role("postgres")
     cur.execute("""select da.user_id from public.direct_applications da

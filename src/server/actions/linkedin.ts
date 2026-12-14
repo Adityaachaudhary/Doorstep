@@ -7,6 +7,7 @@ import { isSupabaseConfigured } from "@/config/env";
 import { fail, ok, toFailure, type ActionResult } from "@/lib/errors";
 import { INVALID_URL_MESSAGE } from "@/lib/linkedin";
 import { logger } from "@/lib/logger";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
 import { profileChoicesSchema } from "@/lib/matching/merge";
 import { resumeEditorSchema } from "@/lib/validation/resume";
 import { getCurrentUser } from "@/server/services/auth";
@@ -62,6 +63,7 @@ export async function importLinkedInUrlAction(url: unknown): Promise<ActionResul
   return run("linkedin.url_error", async (userId) => {
     const parsed = urlSchema.safeParse(url);
     if (!parsed.success) return fail("VALIDATION", INVALID_URL_MESSAGE, { url: [INVALID_URL_MESSAGE] });
+    enforceUserRateLimit("linkedinImport", userId);
     const result = await importLinkedInUrl(userId, parsed.data);
     await changed(userId);
     return ok(result);
@@ -73,6 +75,7 @@ export async function importLinkedInFileAction(formData: FormData): Promise<Acti
   return run("linkedin.file_error", async (userId) => {
     const file = formData.get("file");
     if (!(file instanceof File) || file.size === 0) return fail("VALIDATION", "Choose a file.");
+    enforceUserRateLimit("linkedinImport", userId);
     const result = await importLinkedInFile(userId, file);
     await changed(userId);
     return ok(result);
@@ -84,6 +87,7 @@ export async function importLinkedInTextAction(text: unknown): Promise<ActionRes
     const parsed = pasteSchema.safeParse(text);
     if (!parsed.success)
       return fail("VALIDATION", parsed.error.issues[0]?.message ?? "Paste your profile text.");
+    enforceUserRateLimit("linkedinImport", userId);
     const result = await importLinkedInText(userId, parsed.data);
     await changed(userId);
     return ok(result);
@@ -94,6 +98,7 @@ export async function restructureLinkedInAction(importId: unknown): Promise<Acti
   return run("linkedin.restructure_error", async (userId) => {
     const id = idSchema.safeParse(importId);
     if (!id.success) return fail("VALIDATION", "This LinkedIn import no longer exists.");
+    enforceUserRateLimit("linkedinImport", userId);
     const result = await restructureLinkedIn(userId, id.data);
     await changed(userId);
     return ok(result);

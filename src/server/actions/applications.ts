@@ -6,6 +6,7 @@ import { isSupabaseConfigured } from "@/config/env";
 import { REGENERATE_SECTIONS, reviewEditsSchema } from "@/lib/applications/review";
 import { fail, ok, toFailure, type ActionResult } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
 import {
   approveApplication,
   cancelApplication,
@@ -51,6 +52,7 @@ export async function prepareApplicationAction(jobId: unknown): Promise<ActionRe
   const parsed = idSchema.safeParse(jobId);
   if (!parsed.success) return fail("VALIDATION", "That job could not be found.");
   return withUser("applications.prepare_error", async (userId) => {
+    enforceUserRateLimit("applicationPrepare", userId);
     const result = await startApplication(userId, parsed.data);
     refresh(result.id, parsed.data);
     return result;
@@ -106,9 +108,10 @@ export async function regenerateApplicationSectionAction(
 ): Promise<ActionResult<{ openFlags: number }>> {
   const parsed = z.enum(REGENERATE_SECTIONS).safeParse(section);
   if (!parsed.success) return fail("VALIDATION", "That section cannot be written again.");
-  return byId("applications.regenerate_error", id, (userId, appId) =>
-    regenerateApplicationSection(userId, appId, parsed.data),
-  );
+  return byId("applications.regenerate_error", id, (userId, appId) => {
+    enforceUserRateLimit("applicationRegenerate", userId);
+    return regenerateApplicationSection(userId, appId, parsed.data);
+  });
 }
 
 /** The user approves the documents (refused while checks are open); the PDFs are generated. */
@@ -133,7 +136,10 @@ export async function cancelApplicationAction(id: unknown): Promise<ActionResult
 
 /** Prepares a failed or cancelled application again; counts one tailored application. */
 export async function retryApplicationAction(id: unknown): Promise<ActionResult<{ id: string }>> {
-  return byId("applications.retry_error", id, retryApplication);
+  return byId("applications.retry_error", id, (userId, appId) => {
+    enforceUserRateLimit("applicationPrepare", userId);
+    return retryApplication(userId, appId);
+  });
 }
 
 /** Short-lived links to the approved PDFs. */

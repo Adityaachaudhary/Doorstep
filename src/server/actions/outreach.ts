@@ -5,6 +5,7 @@ import { z } from "zod";
 import { isSupabaseConfigured } from "@/config/env";
 import { fail, ok, toFailure, type ActionResult } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { enforceUserRateLimit } from "@/lib/rate-limit";
 import { draftEditsSchema } from "@/lib/outreach/draft";
 import { getCurrentUser } from "@/server/services/auth";
 import {
@@ -43,6 +44,7 @@ async function run<T>(event: string, id: unknown, fn: (userId: string, id: strin
 /** "Write email" on an Outreach job: best valid contact, one draft counted, AI draft. */
 export async function createOutreachDraftAction(jobId: unknown): Promise<ActionResult<{ id: string }>> {
   return run("outreach.create_error", jobId, async (userId, id) => {
+    enforceUserRateLimit("outreachDraft", userId);
     const result = await createOutreachDraft(userId, id);
     revalidatePath(`/jobs/${id}`);
     return result;
@@ -64,6 +66,7 @@ export async function approveOutreachAction(
   id: unknown,
 ): Promise<ActionResult<{ scheduledFor: string | null }>> {
   return run("outreach.approve_error", id, async (userId, messageId) => {
+    enforceUserRateLimit("outreachApprove", userId);
     const result = await approveOutreach(userId, messageId);
     revalidatePath(`/outreach/${messageId}`);
     return result;

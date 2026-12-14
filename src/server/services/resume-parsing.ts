@@ -131,7 +131,7 @@ async function extractFromFile(row: ParseRow): Promise<string | null> {
   const supabase = await createClient();
   const { data, error } = await supabase.storage.from(BUCKET).download(row.file_path);
   if (error || !data) {
-    logger.error("resume_read.download_failed", { docId: row.id, reason: error?.message });
+    logger.error("resume_read.download_failed", { docId: row.id, reason: error?.name });
     throw new AppError("INTERNAL", "Your resume file could not be opened. Try again in a moment.");
   }
   const type = row.mime_type === RESUME_MIME.pdf ? "pdf" : "docx";

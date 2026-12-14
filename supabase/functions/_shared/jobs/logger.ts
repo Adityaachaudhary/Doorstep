@@ -13,20 +13,29 @@ function redactEmail(value: string): string {
   return value.replace(/([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g, "$1***@$2");
 }
 
-export function redact(fields: Fields): Fields {
+/** Values are cut to this length; nested objects and arrays are redacted the same way, to this depth. */
+const MAX_STRING = 300;
+const MAX_DEPTH = 4;
+
+function redactValue(value: unknown, depth: number): unknown {
+  if (typeof value === "string") return redactEmail(value).slice(0, MAX_STRING);
+  if (value instanceof Error) return redactEmail(value.message).slice(0, MAX_STRING);
+  if (value === null || typeof value !== "object") return value;
+  if (depth >= MAX_DEPTH) return "[nested]";
+  if (Array.isArray(value)) return value.slice(0, 50).map((v) => redactValue(v, depth + 1));
+  return redactFields(value as Fields, depth + 1);
+}
+
+function redactFields(fields: Fields, depth: number): Fields {
   const out: Fields = {};
   for (const [key, value] of Object.entries(fields)) {
-    if (SENSITIVE_KEYS.test(key)) {
-      out[key] = "[redacted]";
-    } else if (typeof value === "string") {
-      out[key] = redactEmail(value).slice(0, 300);
-    } else if (value instanceof Error) {
-      out[key] = redactEmail(value.message).slice(0, 300);
-    } else {
-      out[key] = value;
-    }
+    out[key] = SENSITIVE_KEYS.test(key) ? "[redacted]" : redactValue(value, depth);
   }
   return out;
+}
+
+export function redact(fields: Fields): Fields {
+  return redactFields(fields, 0);
 }
 
 /** NODE_ENV where there is one; the Edge Functions (Deno) have no `process`, so this must not throw there. */
