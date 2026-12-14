@@ -7,11 +7,6 @@ import { notBuilt, type ActionResult } from "@/lib/errors";
  * wired now. Replace each body in its task; keep the signature and the ActionResult contract.
  */
 
-/** T18: create the application (plan limit check, status preparing). Never submits anything to an employer. */
-export async function prepareApplicationAction(_jobId: string): Promise<ActionResult<{ id: string }>> {
-  return notBuilt("T18");
-}
-
 /** T19: user approves the tailored documents. */
 export async function approveApplicationAction(_id: string): Promise<ActionResult<null>> {
   return notBuilt("T19");

@@ -627,6 +627,104 @@ def main():
     check("anon cannot call job_feed", expect_error("select public.job_feed('{}'::jsonb, null, 10)"))
     as_role("postgres")
 
+    # --- T18: application preparation (0018)
+    as_role("postgres")
+    u4 = str(uuid.uuid4())
+    cur.execute("insert into auth.users (id, email) values (%s,'prep@x.test')", (u4,))
+    as_role("service_role")
+    prep_co = add_company("Prep Co", "prepco.test")
+    prep_jobs = []
+    for i in range(4):
+        cur.execute("""insert into public.jobs (source, source_kind, source_job_id, company_id, company_name, title, description,
+                       apply_url, dedupe_hash, route) values ('t18','api',%s,%s,'Prep Co',%s,'Build things','https://x.example',%s,'direct_apply')
+                       returning id""", (f"p{i}", prep_co, f"Engineer {i}", f"t18p{i}"))
+        jid = cur.fetchone()[0]
+        prep_jobs.append(jid)
+        cur.execute("insert into public.job_matches (user_id, job_id, score) values (%s,%s,70)", (u4, jid))
+    cur.execute("""insert into public.resumes (user_id, file_path, original_filename, mime_type, parsed_text)
+                   values (%s,'p/cv.pdf','cv.pdf','application/pdf','Some resume') returning id""", (u4,))
+    resume4 = cur.fetchone()[0]
+    period = "(date_trunc('month', now() at time zone 'utc'))::date"
+    cur.execute(f"insert into public.usage_counters (user_id, metric, period_start, count) values (%s,'tailored_applications',{period},3)", (u4,))
+
+    def usage4():
+        cur.execute(f"select count from public.usage_counters where user_id=%s and metric='tailored_applications' and period_start={period}", (u4,))
+        return cur.fetchone()[0]
+
+    def app_row(app):
+        cur.execute("select status, failure_reason, prepare_attempts, processing_started_at is not null from public.direct_applications where id=%s", (app,))
+        return cur.fetchone()
+
+    def notes(kind):
+        cur.execute("select count(*) from public.notifications where user_id=%s and type=%s", (u4, kind))
+        return cur.fetchone()[0]
+
+    # Earlier sections leave rows in 'preparing'; take them out so the claims below see only this user's rows.
+    cur.execute("update public.direct_applications set status='cancelled' where status='preparing'")
+    apps = []
+    for jid in prep_jobs:
+        cur.execute("select (public.create_direct_application(%s,%s,%s)).id", (u4, jid, resume4))
+        apps.append(cur.fetchone()[0])
+    cur.execute("select count(*) from public.direct_applications where user_id=%s and prepare_requested_at is not null and prepare_attempts=0", (u4,))
+    check("create_direct_application sets prepare_requested_at and zero attempts", cur.fetchone()[0] == 4)
+
+    cur.execute("select * from public.claim_application_preparations(2, 10, 3)")
+    claimed = cur.fetchall()
+    check("claim returns at most p_limit rows with the job fields",
+          len(claimed) == 2 and all(r[1].startswith("Engineer") and r[2] == "Prep Co" and r[3] == "Build things"
+                                    and r[4]["original_filename"] == "cv.pdf" for r in claimed))
+    claimed_ids = {r[0] for r in claimed}
+    check("claimed rows are marked started with one attempt", all(app_row(a)[2] == 1 and app_row(a)[3] for a in claimed_ids))
+    cur.execute("select application_id from public.claim_application_preparations(5, 10, 3)")
+    second = {r[0] for r in cur.fetchall()}
+    check("a second claim takes only the unclaimed rows", second == set(apps) - claimed_ids)
+    cur.execute("select count(*) from public.claim_application_preparations(5, 10, 3)")
+    check("rows being worked on are not claimed again", cur.fetchone()[0] == 0)
+
+    a_done, a_fail, a_stuck, a_dead = apps
+    cur.execute("update public.direct_applications set processing_started_at = now() - interval '11 minutes' where id in (%s,%s)", (a_stuck, a_dead))
+    cur.execute("update public.direct_applications set prepare_attempts = 3 where id=%s", (a_dead,))
+    cur.execute("select application_id from public.claim_application_preparations(5, 10, 3)")
+    check("a stuck row is claimed again", [r[0] for r in cur.fetchall()] == [a_stuck] and app_row(a_stuck)[2] == 2)
+    check("a stuck row at max attempts fails with timeout", app_row(a_dead)[:2] == ("failed", "timeout"))
+    check("the timed-out row's use is refunded", usage4() == 2)
+
+    check("complete rejects a non-object resume",
+          expect_error("select public.complete_application_preparation(%s,'[]'::jsonb,'Dear team','{}'::jsonb)", (a_done,)))
+    check("complete rejects an empty cover letter",
+          expect_error("select public.complete_application_preparation(%s,'{}'::jsonb,'  ','{}'::jsonb)", (a_done,)))
+    cur.execute("select public.complete_application_preparation(%s,'{\"name\":\"A\"}'::jsonb,'Dear team','{\"version\":1,\"items\":[]}'::jsonb)", (a_done,))
+    check("complete moves preparing to ready_for_review", cur.fetchone()[0] is True and app_row(a_done)[0] == "ready_for_review"
+          and not app_row(a_done)[3])
+    check("complete adds an application_ready notification", notes("application_ready") == 1)
+    cur.execute("select public.complete_application_preparation(%s,'{}'::jsonb,'Dear team','{}'::jsonb)", (a_done,))
+    check("complete does nothing for a row not preparing", cur.fetchone()[0] is False and notes("application_ready") == 1)
+
+    check("failure_reason only takes known codes",
+          expect_error("update public.direct_applications set failure_reason='model said no' where id=%s", (a_fail,)))
+    cur.execute("select public.fail_application_preparation(%s,'ai_failed')", (a_fail,))
+    check("fail moves preparing to failed with the reason", cur.fetchone()[0] is True and app_row(a_fail)[:2] == ("failed", "ai_failed"))
+    check("fail refunds the use and notifies", usage4() == 1 and notes("application_failed") == 2)
+    cur.execute("select public.fail_application_preparation(%s,'ai_failed')", (a_done,))
+    check("fail does nothing for a row not preparing", cur.fetchone()[0] is False and usage4() == 1 and app_row(a_done)[0] == "ready_for_review")
+
+    cur.execute("select (public.create_direct_application(%s,%s,%s)).status", (u4, prep_jobs[1], resume4))
+    check("a failed application can be prepared again with attempts reset",
+          cur.fetchone()[0] == "preparing" and app_row(a_fail)[1] is None and app_row(a_fail)[2] == 0)
+    for _ in range(3):
+        cur.execute(f"select public.refund_usage(%s,'tailored_applications',{period})", (u4,))
+    check("refund_usage never goes below zero", usage4() == 0)
+
+    for role in ("authenticated", "anon"):
+        as_role(role, u4 if role == "authenticated" else None)
+        check(f"{role} cannot call claim_application_preparations", expect_error("select * from public.claim_application_preparations(1,10,3)"))
+        check(f"{role} cannot call complete_application_preparation",
+              expect_error("select public.complete_application_preparation(%s,'{}'::jsonb,'x','{}'::jsonb)", (a_stuck,)))
+        check(f"{role} cannot call fail_application_preparation", expect_error("select public.fail_application_preparation(%s,'internal')", (a_stuck,)))
+        check(f"{role} cannot call refund_usage", expect_error(f"select public.refund_usage(%s,'tailored_applications',{period})", (u4,)))
+        check(f"{role} cannot call create_direct_application", expect_error("select public.create_direct_application(%s,%s,%s)", (u4, prep_jobs[0], resume4)))
+    as_role("postgres")
+
     conn.rollback()
     server.cleanup()
     print()

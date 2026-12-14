@@ -14,7 +14,7 @@ export interface UsageSummary {
   remaining: number | null;
 }
 
-function currentPeriodStart(now = new Date()): string {
+export function currentPeriodStart(now = new Date()): string {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
 }
 
@@ -62,4 +62,17 @@ export async function consumeUsage(
     throw new AppError("INTERNAL", "Your usage could not be checked. Try again in a moment.");
   }
   if (data !== true) throw new AppError("PLAN_LIMIT", limitMessage(plan));
+}
+
+/**
+ * Gives back one use of `metric` counted this month, when the work it paid for could not start. Best
+ * effort: a failure is logged, never shown, because the user's request already failed for another reason.
+ */
+export async function refundUsage(userId: string, metric: UsageMetric): Promise<void> {
+  const { error } = await createAdminClient().rpc("refund_usage", {
+    p_user_id: userId,
+    p_metric: metric,
+    p_period_start: currentPeriodStart(),
+  });
+  if (error) logger.error("usage.refund_failed", { metric, code: error.code });
 }

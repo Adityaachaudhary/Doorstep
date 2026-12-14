@@ -243,9 +243,11 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | pdf_resume_path | text null | generated PDFs in `documents` bucket |
 | pdf_cover_letter_path | text null | |
 | applied_at | timestamptz null | user-reported |
-| failure_reason | text null | when preparation failed |
+| failure_reason | text null | when preparation failed: one of `resume_not_structured`, `ai_failed`, `ai_disabled`, `internal`, `timeout` (check, migration 0018) |
 | notes | text null | the user's own notes |
 | processing_started_at | timestamptz null | queue claim marker for `prepare-application` |
+| prepare_requested_at | timestamptz null | when the user last asked for this preparation; its month is the one refunded on failure (migration 0018) |
+| prepare_attempts | int default 0 | times `prepare-application` claimed this preparation; reset on a restart (migration 0018) |
 | Unique | (user_id, job_id) | |
 
 ### 3.5 Outreach
@@ -423,6 +425,7 @@ All functions below (except the two triggers) are executable by the **service ro
 - `request_job_search(user_id, trigger, limit, query)` (migration 0015): returns the user's active run if there is one (not counted again); otherwise inserts a queued run and, for `onboarding` and `manual`, counts it with `consume_usage(..., 'job_searches', limit)`. Returns null (and keeps nothing) when the plan limit is reached. `scheduled` runs are not counted.
 - Per-user search (migration 0015, service role only): `get_search_input(user_id)` (search profile and preferences), `set_search_run_stage(run_id, stage)`, `query_cache_fresh(source, hash, minutes)` and `record_query_cache(source, hash, count)`, `search_candidate_jobs(terms text[], limit, max_age_days)` (full-text match of any term over active jobs posted within the age or undated, best rank first, description cut to 4,000 characters), `save_job_matches(run_id, matches jsonb)` (new matches inserted; an existing match keeps its state and gets the new score; returns the number inserted), `finish_job_search_run(run_id, status, jobs_found, matches_created, query, error_code)` (stores the result and adds a `jobs_ready` or `search_failed` notification; a failed run is refunded with `refund_search_usage(run_id)`; a scheduled run with no new matches sends nothing), `recover_stuck_search_runs(minutes)` (fails and refunds runs stuck in `running`; `recover_stuck_work` now uses it), `queue_scheduled_searches(hours, batch)` (queues a `scheduled` run for users with a ready search profile and no run in `hours`).
 - `create_direct_application(job_id, resume_id)`: checks that the job's route is `direct_apply`, checks plan limit, inserts the row with status `preparing` and stores the `resume_snapshot` copy (also refreshed when a failed or cancelled application is prepared again).
+- Preparation (migration 0018, service role only): `claim_application_preparations(limit, stuck_minutes, max_attempts)` first fails with `timeout` any row stuck past `stuck_minutes` that was already claimed `max_attempts` times, then claims the oldest `preparing` rows not being worked on (or stuck), counts the attempt and returns the job title, company, description and `resume_snapshot`; `complete_application_preparation(id, tailored_resume, cover_letter, ai_flags)` moves `preparing` to `ready_for_review` and adds an `application_ready` notification (bad input raises 22023); `fail_application_preparation(id, reason)` moves `preparing` to `failed`, refunds the use for the month of `prepare_requested_at` and adds an `application_failed` notification; both return false and change nothing for a row no longer `preparing`. `refund_usage(user_id, metric, period_start)` takes one off a counter, never below zero. `create_direct_application` also sets `prepare_requested_at` and resets `prepare_attempts` when it (re)starts a preparation. `claim_preparing_applications(n)` (0008) is no longer used.
 - `approve_direct_application(id)` and `mark_applied(id)`: validate the transition and ownership.
 - `approve_outreach(message_id)`: described in Section 5.
 - `increment_usage(user_id, metric)`: atomic upsert on `usage_counters`.

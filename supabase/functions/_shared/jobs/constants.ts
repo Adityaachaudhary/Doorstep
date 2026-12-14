@@ -74,6 +74,14 @@ export const PREPARATION = {
   stuckAfterMinutes: 10,
   maxJobDescriptionChars: 12000,
   maxResumeChars: 20000,
+  /** Applications tailored per prepare-application call (one LLM call each; the function has ~150 s). */
+  applicationsPerCall: 2,
+  /** Claims before a row that keeps getting stuck is failed (and refunded). */
+  maxAttempts: 3,
+  tailorMaxTokens: 3500,
+  maxCoverLetterChars: 4000,
+  maxSummaryChars: 1200,
+  maxBulletChars: 400,
 } as const;
 
 export const NOTIFICATIONS = {

@@ -42,6 +42,18 @@ const FILES = {
   "src/lib/contacts/catalog.ts": "contacts-catalog.ts",
   "src/lib/contacts/lookup.ts": "contacts-lookup.ts",
   "src/lib/contacts/lookup-store.ts": "contacts-lookup-store.ts",
+  "src/lib/errors.ts": "errors.ts",
+  "src/lib/logger.ts": "logger.ts",
+  "src/lib/ai/provider.ts": "ai-provider.ts",
+  "src/lib/ai/chat-provider.ts": "chat-provider.ts",
+  "src/lib/ai/groq-http.ts": "groq-http.ts",
+  "src/lib/ai/prompts/shared.ts": "prompts-shared.ts",
+  "src/lib/ai/prompts/application-tailor.ts": "prompts-application-tailor.ts",
+  "src/lib/documents/resume-structure.ts": "resume-structure.ts",
+  "src/lib/applications/tailor.ts": "applications-tailor.ts",
+  "src/lib/applications/validate.ts": "applications-validate.ts",
+  "src/lib/applications/prepare.ts": "applications-prepare.ts",
+  "src/lib/applications/prepare-store.ts": "applications-prepare-store.ts",
 };
 
 const ALIASES = Object.fromEntries(
@@ -58,21 +70,25 @@ function zodSpecifier() {
 
 function rewrite(source, srcPath, zod) {
   const dir = dirname(srcPath);
-  return source.replace(/(\bfrom\s+|\bimport\s+)"([^"]+)"/g, (match, lead, spec) => {
-    if (spec === "zod") return `${lead}"${zod}"`;
-    if (spec.startsWith("@/")) {
-      const out = ALIASES[spec];
-      if (!out) throw new Error(`${srcPath}: "${spec}" is not in the copied set; add it to FILES`);
-      return `${lead}"./${out}"`;
-    }
-    if (spec.startsWith("./") || spec.startsWith("../")) {
-      const target = join(dir, spec + ".ts").replaceAll("\\", "/");
-      const out = FILES[target];
-      if (!out) throw new Error(`${srcPath}: "${spec}" is not in the copied set; add it to FILES`);
-      return `${lead}"./${out}"`;
-    }
-    throw new Error(`${srcPath}: unsupported import "${spec}" (Edge Functions only get zod)`);
-  });
+  // Only real import and export statements (at the start of a line), not "from" inside a string.
+  return source.replace(
+    /^((?:import|export)\b[^;"]*?\bfrom\s+|import\s+)"([^"]+)"/gm,
+    (match, lead, spec) => {
+      if (spec === "zod") return `${lead}"${zod}"`;
+      if (spec.startsWith("@/")) {
+        const out = ALIASES[spec];
+        if (!out) throw new Error(`${srcPath}: "${spec}" is not in the copied set; add it to FILES`);
+        return `${lead}"./${out}"`;
+      }
+      if (spec.startsWith("./") || spec.startsWith("../")) {
+        const target = join(dir, spec + ".ts").replaceAll("\\", "/");
+        const out = FILES[target];
+        if (!out) throw new Error(`${srcPath}: "${spec}" is not in the copied set; add it to FILES`);
+        return `${lead}"./${out}"`;
+      }
+      throw new Error(`${srcPath}: unsupported import "${spec}" (Edge Functions only get zod)`);
+    },
+  );
 }
 
 function build() {

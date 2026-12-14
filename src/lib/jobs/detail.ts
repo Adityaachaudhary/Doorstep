@@ -25,13 +25,15 @@ export type JobAction =
   | { kind: "inactive" }
   | { kind: "checking" }
   | { kind: "write_email"; contact: DetailContact }
-  | { kind: "prepare_application"; noContact: boolean }
+  | { kind: "no_contact" }
+  | { kind: "prepare_application" }
   | { kind: "limit"; button: "Write email" | "Prepare application"; message: string };
 
 /** The plan metric each action uses: drafting an email or tailoring an application. */
 export function actionMetric(route: JobRoute, hasContact: boolean): UsageMetric | null {
   if (route === "pending") return null;
-  return route === "outreach" && hasContact ? "drafts_generated" : "tailored_applications";
+  if (route === "outreach") return hasContact ? "drafts_generated" : null;
+  return "tailored_applications";
 }
 
 const METRIC_NOUN: Partial<Record<UsageMetric, string>> = {
@@ -50,8 +52,8 @@ const limitReached = (usage: DetailUsage | null) =>
 /**
  * The action area, in order: an item the user already started wins; then a job that is no longer listed
  * offers nothing; then a job still being checked waits; then the plan limit; then the action for the
- * category. An Outreach job whose contact is not visible falls back to Apply directly, because an email
- * needs a verified contact.
+ * category. An Outreach job whose verified contact is not visible offers nothing: an email needs that
+ * contact, and only Apply directly jobs get applications (one category per job in V1).
  */
 export function decideJobAction(input: {
   route: JobRoute;
@@ -66,7 +68,8 @@ export function decideJobAction(input: {
   if (!input.isActive) return { kind: "inactive" };
   if (input.route === "pending") return { kind: "checking" };
 
-  const outreach = input.route === "outreach" && input.contact !== null;
+  if (input.route === "outreach" && input.contact === null) return { kind: "no_contact" };
+  const outreach = input.route === "outreach";
   const metric = actionMetric(input.route, input.contact !== null)!;
   if (limitReached(input.usage)) {
     return {
@@ -76,7 +79,7 @@ export function decideJobAction(input: {
     };
   }
   if (outreach) return { kind: "write_email", contact: input.contact! };
-  return { kind: "prepare_application", noContact: input.route === "outreach" };
+  return { kind: "prepare_application" };
 }
 
 /**

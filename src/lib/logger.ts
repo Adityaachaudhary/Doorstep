@@ -28,11 +28,16 @@ export function redact(fields: Fields): Fields {
   return out;
 }
 
+/** NODE_ENV where there is one; the Edge Functions (Deno) have no `process`, so this must not throw there. */
+function nodeEnv(): string | undefined {
+  return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.NODE_ENV;
+}
+
 function write(level: Level, event: string, fields: Fields = {}) {
   const line = JSON.stringify({ level, event, time: new Date().toISOString(), ...redact(fields) });
   if (level === "error") console.error(line);
   else if (level === "warn") console.warn(line);
-  else if (process.env.NODE_ENV !== "production" || level !== "debug") console.warn(line);
+  else if (nodeEnv() !== "production" || level !== "debug") console.warn(line);
 }
 
 export const logger = {

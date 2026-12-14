@@ -33,7 +33,8 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T15 | Done (code) | 2026-12-13: `lookup-contacts` Edge Function (refresh lookups past the TTL, route known jobs, pending timeout, look up 5 companies per call within the daily cap), migration 0016, `src/lib/contacts` (provider catalog, mock on `.example` only, placeholder, output checks, contact picker for drafts). Checked end to end on a local Postgres with real jobs. Migration 0016 is on the hosted project; secrets, deploy and Cron wait for the founder (see `Memory.md`) |
 | T16 | Done | 2026-12-14: feed from one database call (`job_feed`, migration 0017) with keyset "Show more", tab counts within the filters, status "Acted on", filters in a drawer on small screens, loading skeleton, Adzuna credit on Adzuna jobs. Migration 0017 is on the hosted project (run by the founder, checked) |
 | T17 | Done | 2026-12-14: action per category (Write email with the picked verified contact, Prepare application), View draft or application once acted, plan-limit message with a Billing link, "Why this job matches" from the scoring reasons, plain-text description, Adzuna credit. Buttons call the stub actions until T18 and T21 |
-| T18 to T19 | Stub | Planned screens and action signatures in `src/server/actions/later.ts`; database transitions are done |
+| T18 | Done (code) | 2026-12-14: Prepare application on the job detail counts the use and creates the row; `prepare-application` Edge Function (claim 2 per call, tailor resume and write cover letter in one AI call, merge so only the model's wording is taken and every fact comes from the resume, validate numbers, names and skills into `ai_flags`, fail with a reason code and a refund after 3 attempts), migration 0018, PDFs with `pdf-lib` 1.17.1 stored under `documents/{user}/generated/{application}/`. Migration 0018 is on the hosted project (run by the founder, checked); secrets, deploy and Cron wait for the founder (see `Memory.md`) |
+| T19 | Stub | Planned screens in `src/server/actions/later.ts`; database transitions are done |
 | T20 | Stub | Gmail crypto, MIME, OAuth and send helpers exist and are unit tested (crypto, MIME). Callback route returns 501 |
 | T21 to T22 | Stub | Edge Function stub; `approve_outreach` and `claim_due_outreach` are done in the database |
 | T23 | Built | Opt-out page and action written; verify against a real database |
@@ -180,7 +181,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 
 ## Phase 4: Apply directly
 
-### [ ] T18. Tailoring service, validation and PDF generation (L)
+### [x] T18. Tailoring service, validation and PDF generation (L)
 - Depends on: T09, T17
 - Follow: `Architecture.md` 5.6, `DATABASE.md` 3.4 and 7, `rules.md` section 8
 - Deliverables: `direct_applications` migration with RLS and transition functions; `create_direct_application()`; `prepare-application` Edge Function; tailoring and cover letter prompts; fact validation step writing `ai_flags`; PDF generation library chosen and recorded (must run on the chosen host options); generated PDF storage.

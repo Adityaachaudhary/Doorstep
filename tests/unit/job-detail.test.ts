@@ -20,14 +20,11 @@ describe("decideJobAction", () => {
   });
 
   it("offers Prepare application on an Apply directly job", () => {
-    expect(decideJobAction(base)).toEqual({ kind: "prepare_application", noContact: false });
+    expect(decideJobAction(base)).toEqual({ kind: "prepare_application" });
   });
 
-  it("falls back to Prepare application when an Outreach job has no visible contact", () => {
-    expect(decideJobAction({ ...base, route: "outreach" })).toEqual({
-      kind: "prepare_application",
-      noContact: true,
-    });
+  it("offers nothing on an Outreach job whose contact is not visible", () => {
+    expect(decideJobAction({ ...base, route: "outreach" })).toEqual({ kind: "no_contact" });
   });
 
   it("waits while the contact check runs", () => {
@@ -77,7 +74,7 @@ describe("decideJobAction", () => {
 describe("actionMetric", () => {
   it("maps the category to the plan metric", () => {
     expect(actionMetric("outreach", true)).toBe("drafts_generated");
-    expect(actionMetric("outreach", false)).toBe("tailored_applications");
+    expect(actionMetric("outreach", false)).toBeNull();
     expect(actionMetric("direct_apply", false)).toBe("tailored_applications");
     expect(actionMetric("pending", false)).toBeNull();
   });

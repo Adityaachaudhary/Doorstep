@@ -22,3 +22,7 @@ with `--no-verify-jwt`.
 `lookup-contacts` (T15) is built: secrets `CRON_SECRET`, `EMAIL_FINDER_PROVIDER` (`mock` for development: every
 address is on the reserved `.example` domain; `none` or unset turns lookups off and jobs reach Apply directly after
 the pending timeout), `EMAIL_FINDER_API_KEY` once a real provider is chosen; deploy with `--no-verify-jwt`.
+
+`prepare-application` (T18) is built: secrets `CRON_SECRET`, `GROQ_API_KEY`, `GROQ_MODEL` (without the Groq
+secrets it returns `disabled` and leaves applications in `preparing`); deploy with `--no-verify-jwt`. It prepares 2
+applications per call, so schedule it every minute.
