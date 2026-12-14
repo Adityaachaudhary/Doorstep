@@ -30,7 +30,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T12 | Done | 2026-12-09: Greenhouse and Lever public job-board adapters (14 company boards in `src/config/job-boards.ts`), Adzuna search adapter (off until keys are set), shared HTTP helper (timeout, retries on 429 and 5xx, honest user agent), cross-source dedupe, recorded fixtures. Source terms in `Memory.md` (D-035). Schema and RLS were already built in T03 |
 | T13 | Done (code) | 2026-12-09: `sync-jobs` Edge Function with resumable sweeps (one board per source per call), migration 0014 (`job_sync_state`, `upsert_jobs`, `claim_sync_source`, `record_sync_page`, `expire_stale_jobs`), shared code generated into `supabase/functions/_shared/jobs`. Checked end to end on a local Postgres with the real boards. Migration 0014 is on the hosted project; function secrets, deploy and Cron wait for the founder (see `Memory.md`) |
 | T14 | Done (code) | 2026-12-09: `run-job-search` Edge Function (recover stuck runs, queue scheduled refreshes, claim up to 3 runs, search sources with a query cache, score, save matches, notify), migration 0015, onboarding step 5 progress screen, Refresh on the jobs page with plan limits. Checked end to end on a local Postgres with 3,241 real jobs. Migration 0015 is on the hosted project; function secrets, deploy and Cron wait for the founder (see `Memory.md`) |
-| T15 | Stub | Edge Function stub; `categorize` logic is built and tested; database functions are done |
+| T15 | Done (code) | 2026-12-13: `lookup-contacts` Edge Function (refresh lookups past the TTL, route known jobs, pending timeout, look up 5 companies per call within the daily cap), migration 0016, `src/lib/contacts` (provider catalog, mock on `.example` only, placeholder, output checks, contact picker for drafts). Checked end to end on a local Postgres with real jobs. Migration 0016 is on the hosted project; secrets, deploy and Cron wait for the founder (see `Memory.md`) |
 | T16 | Built | Feed with tabs, filters (server-rendered GET form), URL state, pagination (offset for now; upgrade to keyset in this task), save and hide |
 | T17 | Built | Job detail; its buttons call stub actions |
 | T18 to T19 | Stub | Planned screens and action signatures in `src/server/actions/later.ts`; database transitions are done |
@@ -157,7 +157,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Acceptance: unit tests for scoring; a new user with a complete profile gets matches; no manual job entry exists; stuck runs are recovered.
 - Out of scope: contact lookup and routing.
 
-### [ ] T15. Contact lookup and categorization (L)
+### [x] T15. Contact lookup and categorization (L)
 - Depends on: T14
 - Follow: `Architecture.md` 5.5 and 7, `appflow.md` 6, `PRD.md` 7.3
 - Deliverables: `EmailFinder` interface; mock provider; placeholder for the real provider; `lookup-contacts` Edge Function with daily cap and caching; `jobs.route` update logic; pending timeout rule; contact selection helper for drafts.

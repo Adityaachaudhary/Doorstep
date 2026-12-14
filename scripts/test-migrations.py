@@ -7,6 +7,7 @@ It checks that migrations apply, RLS isolates users, privileges block forged sta
 service-role functions behave. It does NOT replace testing against a real Supabase project.
 """
 import glob
+import json
 import os
 import sys
 import tempfile
@@ -289,7 +290,6 @@ def main():
         }
 
     def upsert(rows):
-        import json
         cur.execute("select public.upsert_jobs(%s::jsonb)", (json.dumps(rows),))
         return cur.fetchone()[0]
 
@@ -451,6 +451,97 @@ def main():
     cur.execute("select public.record_query_cache('adzuna','h1',12)")
     cur.execute("select public.query_cache_fresh('adzuna','h1',6)")
     check("query cache", fresh_before is False and cur.fetchone()[0] is True)
+
+    # --- T15: contact lookup and categorization (0016)
+    def add_company(name, domain):
+        cur.execute("insert into public.companies (name, domain) values (%s,%s) returning id", (name, domain))
+        return cur.fetchone()[0]
+
+    def add_job(key, company_id, title, matched_ago=None, active=True):
+        cur.execute("""insert into public.jobs (source, source_kind, source_job_id, company_id, company_name, title,
+                       apply_url, dedupe_hash, is_active) values ('t15','api',%s,%s,'co',%s,'https://x.example',%s,%s)
+                       returning id""", (key, company_id, title, "t15" + key, active))
+        job_id = cur.fetchone()[0]
+        if matched_ago is not None:
+            cur.execute("insert into public.job_matches (user_id, job_id, score, matched_at) values (%s,%s,60,now() - %s::interval)",
+                        (u1, job_id, matched_ago))
+        return job_id
+
+    def route_of(job_id):
+        cur.execute("select route from public.jobs where id=%s", (job_id,))
+        return cur.fetchone()[0]
+
+    def lookups_today():
+        cur.execute("select coalesce((select count from public.contact_lookup_usage where day = (now() at time zone 'utc')::date), 0)")
+        return cur.fetchone()[0]
+
+    zeta = add_company("Zeta", "zeta.test")
+    omega = add_company("Omega", "omega.test")
+    lonely = add_company("Lonely", "lonely.test")
+    zeta_job = add_job("z1", zeta, "Backend Engineer", "10 minutes")
+    omega_job = add_job("o1", omega, "Data Analyst", "5 minutes")
+    add_job("l1", lonely, "Designer")
+    cur.execute("select id, role_hints from public.claim_contact_lookups(1, 200, 60)")
+    rows = cur.fetchall()
+    check("claim takes the company matched first, with role hints", len(rows) == 1 and str(rows[0][0]) == str(zeta) and rows[0][1] == ["Backend Engineer"])
+    check("claimed lookups are counted for the day", lookups_today() == 1)
+    cur.execute("select id from public.claim_contact_lookups(5, 200, 60)")
+    ids = [str(r[0]) for r in cur.fetchall()]
+    check("claim skips held companies and companies nobody matched", ids == [str(omega)])
+    cur.execute("select count(*) from public.claim_contact_lookups(5, 2, 60)")
+    check("daily cap stops further lookups", cur.fetchone()[0] == 0 and lookups_today() == 2)
+
+    cur.execute("insert into public.suppression_list (email, reason, source) values ('gone@zeta.test','opt_out','optout_page')")
+    contacts = [
+        {"email": "Ana@Zeta.test", "email_status": "valid", "full_name": "Ana", "title": "Recruiter", "source": "real"},
+        {"email": "bo@zeta.test", "email_status": "risky", "source": "real"},
+        {"email": "gone@zeta.test", "email_status": "valid", "source": "real"},
+        {"email": "no-at-sign", "email_status": "valid", "source": "real"},
+    ]
+    cur.execute("select public.save_company_lookup(%s, %s::jsonb)", (zeta, json.dumps(contacts)))
+    res = cur.fetchone()[0]
+    check("lookup saved: found with one valid contact", res == {"stored": 2, "valid": 1, "status": "found"})
+    cur.execute("select count(*) from public.contacts where email = 'gone@zeta.test'")
+    check("suppressed addresses are never stored", cur.fetchone()[0] == 0)
+    check("company with a valid contact routes its jobs to outreach", route_of(zeta_job) == "outreach")
+    cur.execute("select contact_lookup_status, contact_lookup_claimed_at is null, contact_looked_up_at is not null from public.companies where id=%s", (zeta,))
+    check("lookup finished and claim released", cur.fetchone() == ("found", True, True))
+    cur.execute("select public.save_company_lookup(%s, '[]'::jsonb)", (zeta,))
+    res = cur.fetchone()[0]
+    cur.execute("select count(*), count(*) filter (where email_status = 'unknown') from public.contacts where company_id=%s", (zeta,))
+    check("contacts no longer returned are kept but stop counting", cur.fetchone() == (2, 2) and res["status"] == "not_found")
+    check("company without a valid contact routes its jobs to direct_apply", route_of(zeta_job) == "direct_apply")
+    check("save refuses a non-array", expect_error("select public.save_company_lookup(%s, '{}'::jsonb)", (zeta,)))
+
+    cur.execute("select public.finalize_company_lookup(%s,'error')", (omega,))
+    check("failed lookup leaves the jobs pending", route_of(omega_job) == "pending")
+    cur.execute("select count(*) from public.claim_contact_lookups(5, 200, 60)")
+    check("failed lookup is not retried at once", cur.fetchone()[0] == 0)
+    cur.execute("update public.companies set contact_looked_up_at = now() - interval '2 hours' where id=%s", (omega,))
+    cur.execute("select id from public.claim_contact_lookups(5, 200, 60)")
+    check("failed lookup is retried after the wait", [str(r[0]) for r in cur.fetchall()] == [str(omega)])
+
+    late_job = add_job("z2", zeta, "Platform Engineer", "1 minute")
+    cur.execute("""insert into public.jobs (source, source_kind, source_job_id, company_name, title, apply_url, dedupe_hash)
+                   values ('t15','api','n1','No Domain','Analyst','https://x.example','t15n1') returning id""")
+    no_domain_job = cur.fetchone()[0]
+    inactive_job = add_job("z3", zeta, "Old Role", "1 minute", active=False)
+    cur.execute("select public.apply_known_routes()")
+    known = cur.fetchone()[0]
+    check("job added after a finished lookup follows the company", route_of(late_job) == "direct_apply")
+    check("job without a company domain goes to direct_apply at once", route_of(no_domain_job) == "direct_apply" and known >= 2)
+    check("inactive jobs are left alone", route_of(inactive_job) == "pending")
+
+    old_pending = add_job("p1", omega, "Analyst I", "25 hours")
+    new_pending = add_job("p2", omega, "Analyst II", "1 hour")
+    cur.execute("update public.jobs set fetched_at = now() where id in (%s,%s)", (old_pending, new_pending))
+    cur.execute("select public.expire_pending_routes(24)")
+    check("pending timeout counts from the first match, not fetched_at", route_of(old_pending) == "direct_apply" and route_of(new_pending) == "pending")
+
+    as_role("authenticated", u1)
+    check("user cannot call claim_contact_lookups", expect_error("select * from public.claim_contact_lookups(1, 200, 60)"))
+    check("user cannot call save_company_lookup", expect_error("select public.save_company_lookup(%s, '[]'::jsonb)", (zeta,)))
+    check("user cannot read lookup usage", expect_error("select * from public.contact_lookup_usage"))
     as_role("postgres")
 
     conn.rollback()

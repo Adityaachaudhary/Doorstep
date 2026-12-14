@@ -73,6 +73,12 @@ describe("mock sources", () => {
     expect(first).toEqual(second);
     for (const c of first) expect(c.email.endsWith(".example")).toBe(true);
   });
+  it("mock email finder never uses a real company domain", async () => {
+    for (const name of ["Stripe", "Figma", "Groww", "Acme Labs", "Zeta"]) {
+      const found = await mockEmailFinder.findContacts({ companyName: name, companyDomain: "stripe.com" });
+      for (const c of found) expect(c.email).toMatch(/@stripe-com\.example$/);
+    }
+  });
 });
 
 describe("LLM wrapper validation", () => {

@@ -23,6 +23,14 @@ export const CONTACTS = {
   lookupTtlDays: 30,
   lookupsPerDay: 200,
   routePendingMaxHours: 24,
+  /** Companies one `lookup-contacts` call looks up (Cron calls it every minute; task T15). */
+  lookupsPerCall: 5,
+  /** A failed lookup is tried again after this long. */
+  errorRetryMinutes: 60,
+  /** Most contacts kept per company from one lookup; valid ones first. */
+  maxContactsPerCompany: 5,
+  /** One provider call may take this long before it counts as failed. */
+  providerTimeoutMs: 15_000,
 } as const;
 
 export const JOB_SEARCH = {

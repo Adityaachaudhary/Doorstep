@@ -15,3 +15,10 @@ source file to the generator's list when an Edge Function needs it.
 
 `sync-jobs` (T13) is built: secrets `CRON_SECRET`, `JOB_SOURCES_ENABLED`, `APP_URL`, optional `ADZUNA_*`; deploy with
 `supabase functions deploy sync-jobs --no-verify-jwt` (it checks `x-cron-secret` itself).
+
+`run-job-search` (T14) is built: secrets `CRON_SECRET`, `JOB_SOURCES_ENABLED`, `APP_URL`, optional `ADZUNA_*`; deploy
+with `--no-verify-jwt`.
+
+`lookup-contacts` (T15) is built: secrets `CRON_SECRET`, `EMAIL_FINDER_PROVIDER` (`mock` for development: every
+address is on the reserved `.example` domain; `none` or unset turns lookups off and jobs reach Apply directly after
+the pending timeout), `EMAIL_FINDER_API_KEY` once a real provider is chosen; deploy with `--no-verify-jwt`.

@@ -1,13 +1,18 @@
 import { getServerEnv } from "@/config/env";
 import { AppError } from "@/lib/errors";
-import { mockEmailFinder } from "./mock";
+import { chooseEmailFinder } from "./catalog";
 import type { EmailFinder } from "./types";
 
-/** Add real providers here. The provider is a placeholder until the founder chooses one (task T15). */
+/** The configured email finder for server code. The provider is a placeholder until the founder chooses one. */
 export function getEmailFinder(): EmailFinder {
-  const id = getServerEnv().EMAIL_FINDER_PROVIDER;
-  if (id === "mock") return mockEmailFinder;
-  throw new AppError("FEATURE_DISABLED", `Email finder provider "${id}" is not implemented yet.`);
+  const env = getServerEnv();
+  const { finder } = chooseEmailFinder(env);
+  if (finder) return finder;
+  throw new AppError(
+    "FEATURE_DISABLED",
+    `Email finder provider "${env.EMAIL_FINDER_PROVIDER}" is not available.`,
+  );
 }
 
+export { selectContact } from "./select";
 export type { EmailFinder, FoundContact } from "./types";

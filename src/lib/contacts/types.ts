@@ -14,5 +14,7 @@ export interface EmailFinder {
     companyName: string;
     companyDomain?: string;
     roleHints?: string[];
+    /** Aborted when the lookup takes longer than `CONTACTS.providerTimeoutMs`. */
+    signal?: AbortSignal;
   }): Promise<FoundContact[]>;
 }

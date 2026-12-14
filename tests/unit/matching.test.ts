@@ -145,8 +145,8 @@ describe("scoreJob", () => {
 });
 
 describe("decideRoute", () => {
-  const fetched = new Date("2026-06-01T00:00:00Z");
-  const base = { jobFetchedAt: fetched, maxPendingHours: 24 };
+  const matched = new Date("2026-06-01T00:00:00Z");
+  const base = { firstMatchedAt: matched, maxPendingHours: 24 };
 
   it("is outreach when a valid contact exists", () => {
     expect(decideRoute({ ...base, lookupStatus: "found", contacts: [{ emailStatus: "valid" }] })).toBe(
@@ -174,5 +174,14 @@ describe("decideRoute", () => {
     expect(
       decideRoute({ ...base, lookupStatus: "pending", contacts: [], now: new Date("2026-06-02T01:00:00Z") }),
     ).toBe("direct_apply");
+  });
+  it("keeps a failed lookup pending (it is tried again) until the timeout", () => {
+    const early = new Date("2026-06-01T05:00:00Z");
+    const late = new Date("2026-06-02T01:00:00Z");
+    expect(decideRoute({ ...base, lookupStatus: "error", contacts: [], now: early })).toBe("pending");
+    expect(decideRoute({ ...base, lookupStatus: "error", contacts: [], now: late })).toBe("direct_apply");
+  });
+  it("is direct_apply at once for a job without a company domain", () => {
+    expect(decideRoute({ ...base, lookupStatus: null, contacts: [], now: matched })).toBe("direct_apply");
   });
 });

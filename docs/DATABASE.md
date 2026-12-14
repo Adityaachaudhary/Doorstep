@@ -211,6 +211,12 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | claimed_at | timestamptz null | lock held by a running call; older than `lockMinutes` counts as dead |
 | updated_at | timestamptz | |
 
+**contact_lookup_usage** (global daily count of email-finder lookups; service role only, migration 0016)
+| Column | Type | Notes |
+|---|---|---|
+| day | date PK | UTC day |
+| count | int | lookups claimed that day; capped at `CONTACTS.lookupsPerDay` |
+
 **job_query_cache** (which source queries ran recently; service role only, migration 0015)
 | Column | Type | Notes |
 |---|---|---|
@@ -374,7 +380,7 @@ RLS is enabled on every table. Default deny. There is no admin policy anywhere.
 | contacts | only rows referenced by the user's own outreach messages or by jobs in the user's matches | service role | service role | service role |
 | job_matches | own | service role | own (`state` only) | own |
 | job_search_runs | own | own, through a function that checks plan limits | service role | none |
-| job_sync_runs, job_sync_state, job_query_cache | none (service role only) | service role | service role | none |
+| job_sync_runs, job_sync_state, job_query_cache, contact_lookup_usage | none (service role only) | service role | service role | none |
 | direct_applications | own | own (through a function that checks plan limits and creates status `preparing`) | own: edit content while `ready_for_review`, approve, mark applied, cancel (through functions that validate transitions) | own while not `applied` |
 | outreach_messages | own | own (through a function; initial drafts are created by service code) | own, only while status is `draft` or `approved`, and only subject, body and allowed status transitions via a function | own, only `draft` |
 | gmail_connections | own row, excluding `refresh_token_encrypted` (use a view or column privileges) | service role | service role | own (through a service function) |
@@ -422,7 +428,8 @@ All functions below (except the two triggers) are executable by the **service ro
 - `consume_usage(user_id, metric, limit)`: adds one only while this month's count is below `limit` (null means unlimited) and returns whether it did; the plan limit check and the count happen in one statement (migration 0013).
 - `claim_queued_search_runs(n)`, `claim_preparing_applications(n)`, `claim_due_outreach(n)`, `claim_pending_companies(n)`: use `FOR UPDATE SKIP LOCKED` for the Edge Functions.
 - `finalize_company_lookup(company_id, status)`: stores the lookup result and sets `jobs.route` for the company's jobs (`outreach` if a valid contact exists, else `direct_apply`; jobs stay `pending` on `error`).
-- `expire_pending_routes(max_hours)`, `refresh_stale_lookups(ttl_days)`, `recover_stuck_work(search_minutes, prepare_minutes)`: housekeeping called by the Cron functions. Messages stuck in `sending` are never retried automatically.
+- Contact lookup (migration 0016, service role only): `claim_contact_lookups(batch, daily_cap, retry_minutes)` claims companies of matched active jobs whose lookup is pending (or failed more than `retry_minutes` ago), never more than is left of today's cap, counts them in `contact_lookup_usage` and returns up to 5 matched job titles per company as role hints; `save_company_lookup(company_id, contacts jsonb)` stores the cleaned contacts (never an address on `suppression_list`; a contact no longer returned is kept but set to `unknown`), sets the company `found` (a valid contact) or `not_found` and routes its jobs through `finalize_company_lookup`; `apply_known_routes()` routes pending jobs of companies already looked up and sends jobs without a company domain to `direct_apply` at once.
+- `expire_pending_routes(max_hours)` (counts from the job's first match since migration 0016, because the sync refreshes `fetched_at`), `refresh_stale_lookups(ttl_days)`, `recover_stuck_work(search_minutes, prepare_minutes)`: housekeeping called by the Cron functions. Messages stuck in `sending` are never retried automatically.
 - Global sync (migration 0014, service role only): `claim_sync_source(source, interval_minutes, lock_minutes)` locks a source and starts a sweep when due; `upsert_jobs(jobs jsonb)` inserts or refreshes jobs by (`source`, `source_job_id`) then `dedupe_hash` (an employer-board copy takes over an aggregator copy, never the reverse), links companies by domain, skips bad rows and returns counts; `record_sync_page(...)` adds a page to the run, retires missing jobs of a fully read board, moves the cursor and releases the lock; `expire_stale_jobs(days)` retires jobs no source returned for `days`.
 - `seed_dev_matches(user_id)`: development helper defined in `supabase/seed.sql` only.
 
