@@ -36,7 +36,8 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T18 | Done (code) | 2026-12-14: Prepare application on the job detail counts the use and creates the row; `prepare-application` Edge Function (claim 2 per call, tailor resume and write cover letter in one AI call, merge so only the model's wording is taken and every fact comes from the resume, validate numbers, names and skills into `ai_flags`, fail with a reason code and a refund after 3 attempts), migration 0018, PDFs with `pdf-lib` 1.17.1 stored under `documents/{user}/generated/{application}/`. Migration 0018 is on the hosted project (run by the founder, checked); secrets, deploy and Cron wait for the founder (see `Memory.md`) |
 | T19 | Done (code) | 2026-12-14: applications list with status filters and counts; review screen with tailored resume, cover letter and job description side by side, "Changed by AI" markers with the original text, checks to edit away or dismiss (approval refused in the database while one is open, migration 0019), write a section again (counts one tailored application), approve (PDFs generated), download via 60-second links, Open job site, Mark as applied, cancel, try again. Migration 0019 is on the hosted project (checked) |
 | T20 | Done (code) | 2026-12-14: Connect Gmail in Settings (`/api/gmail/connect` with state and PKCE in an httpOnly cookie, only `gmail.send` + `openid email`), callback stores the AES-256-GCM encrypted refresh token with the service role and refuses a consent without the send permission, disconnect revokes at Google and deletes the row, privacy page states Limited Use. No migration (the token column was already hidden from users in 0007). Google Cloud setup and verification wait for the founder (checklist in `Memory.md`) |
-| T21 to T22 | Stub | Edge Function stub; `approve_outreach` and `claim_due_outreach` are done in the database |
+| T21 | Done (code) | 2026-12-14: Write email on an Outreach job (best valid contact, one draft counted, AI draft under 150 words, honesty notes), draft editor (To with Verified badge, From the connected Gmail, subject, body, word count, fixed opt-out line, Approve and schedule or Connect Gmail, Save draft, Skip, "Will send on" with Edit before sending and Cancel), outreach list with status filters. Migration 0020 (one open email per job, `create_outreach_draft`, `unapprove_outreach`, `skip_outreach`, approval needs an active Gmail connection). Migration 0020 run on the hosted project through the Supabase MCP and checked |
+| T22 | Stub | Edge Function stub; `claim_due_outreach` is done in the database |
 | T23 | Built | Opt-out page and action written; verify against a real database |
 | T24 | Built | Dashboard counts and recent lists work from real tables. Notifications and activity feed to do |
 | T25 | Stub | Plans config and `checkLimit` are built and tested. Stripe is not wired |
@@ -204,7 +205,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Acceptance: tokens never reach the client or logs; disconnect revokes at Google; works for listed test users; **start the Google verification process now**.
 - Out of scope: sending.
 
-### [ ] T21. Outreach drafting, editor and list (L)
+### [x] T21. Outreach drafting, editor and list (L)
 - Depends on: T15, T20
 - Follow: `appflow.md` 10, `PRD.md` 7.6, `design.md` 6.13
 - Deliverables: `outreach_messages`, `suppression_list`, `optout_tokens` migrations with RLS; `createOutreachDraft` action (best valid contact, usage limit, LLM draft under 150 words by default); draft editor UI; `approve_outreach()` function; outreach list with filters; "Skip" action.

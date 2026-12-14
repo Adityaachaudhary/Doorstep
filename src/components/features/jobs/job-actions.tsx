@@ -8,23 +8,27 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import type { JobAction } from "@/lib/jobs/detail";
 import { prepareApplicationAction } from "@/server/actions/applications";
-import { createOutreachDraftAction } from "@/server/actions/later";
+import { createOutreachDraftAction } from "@/server/actions/outreach";
 
 const linkClass = "text-primary underline underline-offset-4";
 
 /**
  * The action area on a job (docs/appflow.md section 8). "Prepare application" starts the preparation (T18)
- * and opens the application; "Write email" returns NOT_BUILT until task T21.
+ * and opens the application; "Write email" drafts an email to the picked contact (T21) and opens it.
  */
 export function JobActions({ jobId, action }: { jobId: string; action: JobAction }) {
   const { toast } = useToast();
   const router = useRouter();
   const [pending, startTransition] = React.useTransition();
 
-  const run = (fn: () => Promise<{ ok: boolean; error?: { message: string } }>) =>
+  const writeEmail = () =>
     startTransition(async () => {
-      const result = await fn();
-      if (!result.ok) toast(result.error?.message ?? "Something went wrong.", "error");
+      const result = await createOutreachDraftAction(jobId);
+      if (!result.ok) {
+        toast(result.error.message, "error");
+        return;
+      }
+      router.push(`/outreach/${result.data.id}`);
     });
 
   const prepare = () =>
@@ -80,7 +84,7 @@ export function JobActions({ jobId, action }: { jobId: string; action: JobAction
     case "write_email":
       return (
         <div className="flex flex-wrap items-center gap-4">
-          <Button loading={pending} onClick={() => run(() => createOutreachDraftAction(jobId))}>
+          <Button loading={pending} onClick={writeEmail}>
             Write email
           </Button>
           <p className="flex flex-wrap items-center gap-2 text-body-sm text-fg-muted">

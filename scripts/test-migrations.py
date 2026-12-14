@@ -220,9 +220,18 @@ def main():
     # --- outreach flow
     cur.execute("select id from public.contacts limit 1")
     contact = cur.fetchone()[0]
+    # One open email per job (0020), so each message gets its own Outreach job at the same company.
+    out_jobs = [outreach_job]
+    for i in range(4):
+        cur.execute("""insert into public.jobs (source, source_kind, source_job_id, company_id, company_name, title, apply_url, dedupe_hash, route)
+                       values ('mock','api',%s,%s,'Acme Labs','Analyst','https://x.example',%s,'outreach') returning id""", (f"o{i}", acme, f"ohash{i}"))
+        out_jobs.append(cur.fetchone()[0])
+        cur.execute("insert into public.job_matches (user_id, job_id, score) values (%s,%s,60)", (u1, out_jobs[-1]))
+    # approve_outreach needs an active Gmail connection (0020).
+    cur.execute("insert into public.gmail_connections (user_id, google_email, refresh_token_encrypted) values (%s,'a@x.test','v1.x.y')", (u1,))
     msg_ids = []
-    for _ in range(3):
-        cur.execute("insert into public.outreach_messages (user_id, job_id, contact_id, subject, body) values (%s,%s,%s,'s','b') returning id", (u1, outreach_job, contact))
+    for i in range(3):
+        cur.execute("insert into public.outreach_messages (user_id, job_id, contact_id, subject, body) values (%s,%s,%s,'s','b') returning id", (u1, out_jobs[i], contact))
         msg_ids.append(cur.fetchone()[0])
     check("cannot insert approved message without approved_at",
           expect_error("insert into public.outreach_messages (user_id, job_id, contact_id, subject, body, status) values (%s,%s,%s,'s','b','approved')", (u1, outreach_job, contact)))
@@ -243,7 +252,7 @@ def main():
     check("third message moves to next day when cap is 2", s3.date() > s2.date() and s3.hour == 9)
     check("cannot approve twice", expect_error("select public.approve_outreach(%s,%s,2,4,9)", (u1, msg_ids[0])))
     cur.execute("insert into public.suppression_list (email, reason, source) values ('priya@acme.example','opt_out','optout_page')")
-    cur.execute("insert into public.outreach_messages (user_id, job_id, contact_id, subject, body) values (%s,%s,%s,'s','b') returning id", (u1, outreach_job, contact))
+    cur.execute("insert into public.outreach_messages (user_id, job_id, contact_id, subject, body) values (%s,%s,%s,'s','b') returning id", (u1, out_jobs[3], contact))
     suppressed = cur.fetchone()[0]
     check("suppressed address cannot be approved", expect_error("select public.approve_outreach(%s,%s,5,4,9)", (u1, suppressed)))
     cur.execute("update public.outreach_messages set scheduled_for = now() - interval '1 minute' where id=%s", (msg_ids[0],))
@@ -267,7 +276,6 @@ def main():
     check("usage increments", cur.fetchone()[0] == 4)
 
     # --- gmail token never readable by the user
-    cur.execute("insert into public.gmail_connections (user_id, google_email, refresh_token_encrypted) values (%s,'a@x.test','v1.x.y')", (u1,))
     as_role("authenticated", u1)
     check("user cannot read encrypted token column", expect_error("select refresh_token_encrypted from public.gmail_connections"))
     check("user can read connection summary", not expect_error("select google_email from public.gmail_connections"))
@@ -768,6 +776,79 @@ def main():
         check(f"{role} cannot call open_application_flags", expect_error("select public.open_application_flags('{}'::jsonb)"))
     as_role("authenticated", u4)
     check("user cannot write ai_flags directly", expect_error("update public.direct_applications set ai_flags='{}' where id=%s", (a_done,)))
+    as_role("postgres")
+
+    # --- T21: outreach drafting (0020)
+    as_role("postgres")
+    check("migration 0020 can be run a second time",
+          not expect_error(open(os.path.join(ROOT, "supabase", "migrations", "0020_outreach_drafting.sql")).read()))
+    as_role("service_role")
+    draft_co = add_company("Draft Co", "draftco.test")
+    other_co = add_company("Other Co", "otherco.test")
+    cur.execute("insert into public.contacts (company_id, full_name, email, email_status, source) values (%s,'Dana','dana@draftco.test','valid','mock') returning id", (draft_co,))
+    dana = cur.fetchone()[0]
+    cur.execute("insert into public.contacts (company_id, full_name, email, email_status, source) values (%s,'Risky','risky@draftco.test','risky','mock') returning id", (draft_co,))
+    risky = cur.fetchone()[0]
+    cur.execute("insert into public.contacts (company_id, full_name, email, email_status, source) values (%s,'Omar','omar@otherco.test','valid','mock') returning id", (other_co,))
+    omar = cur.fetchone()[0]
+    d_jobs = []
+    for i, route in enumerate(["outreach", "outreach", "direct_apply"]):
+        cur.execute("""insert into public.jobs (source, source_kind, source_job_id, company_id, company_name, title, apply_url, dedupe_hash, route)
+                       values ('t21','api',%s,%s,'Draft Co','Analyst','https://x.example',%s,%s) returning id""", (f"d{i}", draft_co, f"t21d{i}", route))
+        d_jobs.append(cur.fetchone()[0])
+        cur.execute("insert into public.job_matches (user_id, job_id, score) values (%s,%s,60)", (u1, d_jobs[-1]))
+    cur.execute("""insert into public.jobs (source, source_kind, source_job_id, company_id, company_name, title, apply_url, dedupe_hash, route)
+                   values ('t21','api','unmatched',%s,'Draft Co','Analyst','https://x.example','t21unmatched','outreach') returning id""", (draft_co,))
+    unmatched_job = cur.fetchone()[0]
+
+    def draft(job, contact_id, subject="Hello", body="Hi Dana"):
+        cur.execute("select (public.create_outreach_draft(%s,%s,%s,%s,%s,'{\"version\":1,\"items\":[]}'::jsonb)).id",
+                    (u1, job, contact_id, subject, body))
+        return cur.fetchone()[0]
+
+    d1 = draft(d_jobs[0], dana)
+    cur.execute("select status, approved_at, ai_flags->>'version' from public.outreach_messages where id=%s", (d1,))
+    check("create_outreach_draft makes a draft with flags", cur.fetchone() == ("draft", None, "1"))
+    check("a second open email for the same job is refused", expect_error("select public.create_outreach_draft(%s,%s,%s,'s','b','{}'::jsonb)", (u1, d_jobs[0], dana)))
+    check("an Apply directly job is refused", expect_error("select public.create_outreach_draft(%s,%s,%s,'s','b','{}'::jsonb)", (u1, d_jobs[2], dana)))
+    check("a job not in the feed is refused", expect_error("select public.create_outreach_draft(%s,%s,%s,'s','b','{}'::jsonb)", (u1, unmatched_job, dana)))
+    check("a contact at another company is refused", expect_error("select public.create_outreach_draft(%s,%s,%s,'s','b','{}'::jsonb)", (u1, d_jobs[1], omar)))
+    check("a contact that is not valid is refused", expect_error("select public.create_outreach_draft(%s,%s,%s,'s','b','{}'::jsonb)", (u1, d_jobs[1], risky)))
+    check("a subject with a line break is refused", expect_error("select public.create_outreach_draft(%s,%s,%s,'a\nBcc: x','b','{}'::jsonb)", (u1, d_jobs[1], dana)))
+
+    cur.execute("update public.gmail_connections set revoked_at = now() where user_id=%s", (u1,))
+    check("approval is refused without an active Gmail connection", expect_error("select public.approve_outreach(%s,%s,5,4,9)", (u1, d1)))
+    cur.execute("update public.gmail_connections set revoked_at = null where user_id=%s", (u1,))
+    cur.execute("select status, approved_at is not null, scheduled_for is not null from public.approve_outreach(%s,%s,5,4,9)", (u1, d1))
+    check("approval records approved_at and a send slot", cur.fetchone() == ("approved", True, True))
+    cur.execute("select status, approved_at, scheduled_for from public.unapprove_outreach(%s,%s)", (u1, d1))
+    check("an approved email goes back to draft for editing", cur.fetchone() == ("draft", None, None))
+    check("unapproving a draft is refused", expect_error("select public.unapprove_outreach(%s,%s)", (u1, d1)))
+    cur.execute("select status from public.skip_outreach(%s,%s)", (u1, d1))
+    check("skip cancels a draft", cur.fetchone()[0] == "cancelled")
+    check("skipping twice is refused", expect_error("select public.skip_outreach(%s,%s)", (u1, d1)))
+    d2 = draft(d_jobs[0], dana)
+    check("a new email can be written after skipping", d2 != d1)
+    cur.execute("select public.approve_outreach(%s,%s,5,4,9)", (u1, d2))
+    cur.execute("select status from public.skip_outreach(%s,%s)", (u1, d2))
+    check("skip cancels an approved email before sending", cur.fetchone()[0] == "cancelled")
+    d3 = draft(d_jobs[0], dana)
+    cur.execute("select public.approve_outreach(%s,%s,5,4,9)", (u1, d3))
+    cur.execute("update public.outreach_messages set status='sending' where id=%s", (d3,))
+    check("an email being sent cannot be skipped", expect_error("select public.skip_outreach(%s,%s)", (u1, d3)))
+    check("an email being sent cannot go back to draft", expect_error("select public.unapprove_outreach(%s,%s)", (u1, d3)))
+    check("another user cannot skip it", expect_error("select public.skip_outreach(%s,%s)", (u2, d3)))
+    cur.execute("insert into public.suppression_list (email, reason, source) values ('dana@draftco.test','opt_out','optout_page')")
+    check("a suppressed address cannot get a new draft", expect_error("select public.create_outreach_draft(%s,%s,%s,'s','b','{}'::jsonb)", (u1, d_jobs[1], dana)))
+
+    for role in ("authenticated", "anon"):
+        as_role(role, u1 if role == "authenticated" else None)
+        check(f"{role} cannot call create_outreach_draft",
+              expect_error("select public.create_outreach_draft(%s,%s,%s,'s','b','{}'::jsonb)", (u1, d_jobs[1], dana)))
+        check(f"{role} cannot call skip_outreach", expect_error("select public.skip_outreach(%s,%s)", (u1, d3)))
+        check(f"{role} cannot call unapprove_outreach", expect_error("select public.unapprove_outreach(%s,%s)", (u1, d3)))
+    as_role("authenticated", u1)
+    check("user cannot write ai_flags on an email", expect_error("update public.outreach_messages set ai_flags='{}' where id=%s", (d3,)))
     as_role("postgres")
 
     conn.rollback()

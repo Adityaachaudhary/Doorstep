@@ -17,6 +17,8 @@ export const OUTREACH = {
   /** Hour of day (UTC) when the next sending window opens once a day is full. */
   sendWindowStartHourUtc: 9,
   draftMaxWords: 150,
+  /** Upper bound for the draft model call (subject and body as JSON). */
+  draftMaxTokens: 700,
   followupAfterDays: 5, // V1.1
 } as const;
 

@@ -130,3 +130,17 @@ export function validateTailoring(
     }),
   };
 }
+
+/**
+ * Numbers and names in `text` that appear in none of `sources` (used for outreach drafts, task T21).
+ * Same rules as the application check: sentence-initial words and common letter words are not names.
+ */
+export function flagUnsupported(section: string, text: string, sources: string[]): AiFlag[] {
+  const seen = new Set<string>();
+  return checkText(section, text, [corpus(...sources)]).filter((f) => {
+    const id = `${f.kind}|${f.value.toLowerCase()}`;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}

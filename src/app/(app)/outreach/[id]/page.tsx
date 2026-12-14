@@ -1,20 +1,75 @@
 import type { Metadata } from "next";
-import { PlannedScreen } from "@/components/features/planned-screen";
-import { PageHeader } from "@/components/ui/page-header";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { DraftEditor } from "@/components/features/outreach/draft-editor";
+import { LocalTime } from "@/components/ui/local-time";
+import { Panel } from "@/components/ui/panel";
 import { requireUser } from "@/server/services/auth";
+import { getOutreachDraft } from "@/server/services/outreach";
 
 export const metadata: Metadata = { title: "Email draft" };
 
-export default async function OutreachDraftPage() {
-  await requireUser();
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default async function OutreachDraftPage({ params }: { params: Promise<{ id: string }> }) {
+  const user = await requireUser();
+  const { id } = await params;
+  if (!UUID.test(id)) notFound();
+  const draft = await getOutreachDraft(user.id, id);
+  if (!draft) notFound();
+
   return (
     <>
-      <PageHeader title="Email draft" />
-      <PlannedScreen
-        title="Review your email"
-        taskId="T21"
-        description="Edit the suggested draft, then approve and schedule it. Nothing is sent without your approval."
-      />
+      <Link href="/outreach" className="text-body-sm text-primary underline underline-offset-4">
+        Back to outreach
+      </Link>
+      <div className="mt-3 mb-6">
+        <h1 className="text-h1">{draft.subject}</h1>
+        <p className="mt-1 text-body-sm text-fg-muted">
+          For{" "}
+          <Link href={`/jobs/${draft.job.id}`} className="underline underline-offset-4">
+            {[draft.job.title, draft.job.company].filter(Boolean).join(", ")}
+          </Link>
+        </p>
+      </div>
+
+      {draft.status === "sent" && draft.sentAt ? (
+        <Panel className="mb-6">
+          <p className="font-semibold">
+            Sent <LocalTime value={draft.sentAt} />
+          </p>
+        </Panel>
+      ) : null}
+      {draft.status === "sending" ? (
+        <Panel className="mb-6">
+          <p className="font-semibold">Sending now</p>
+        </Panel>
+      ) : null}
+      {draft.status === "failed" ? (
+        <Panel className="mb-6">
+          <p className="font-semibold">This email could not be sent</p>
+          <p className="text-body-sm text-fg-muted">Reason code: {draft.errorCode ?? "unknown"}</p>
+        </Panel>
+      ) : null}
+      {draft.status === "cancelled" ? (
+        <Panel className="mb-6">
+          <p className="font-semibold">You skipped this email. It will not be sent.</p>
+        </Panel>
+      ) : null}
+
+      <div className="max-w-180">
+        <DraftEditor
+          id={draft.id}
+          status={draft.status}
+          subject={draft.subject}
+          body={draft.body}
+          scheduledFor={draft.scheduledFor}
+          flags={draft.flags}
+          contact={{ ...draft.contact, company: draft.job.company }}
+          gmail={draft.gmail}
+          sending={draft.sending}
+        />
+      </div>
     </>
   );
 }

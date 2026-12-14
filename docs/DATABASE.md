@@ -273,6 +273,7 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | replied_at | timestamptz null | V1.1 manual marking; V2 automatic |
 | error_code | text null | |
 | error_detail | text null | no PII |
+| ai_flags | jsonb null | honesty notes on the AI draft `{version: 1, items: [{section: subject or body, kind, value}]}`; shown in the editor, not blocking (migration 0020) |
 
 **gmail_connections**
 | Column | Type | Notes |
@@ -365,7 +366,7 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 - `job_search_runs`: (`status`, `started_at`); (`user_id`, `started_at desc`); partial unique on (`user_id`) where `status` in (`queued`, `running`): one active run per user (migration 0015).
 - `companies`: unique `domain`; (`contact_lookup_status`).
 - `contacts`: unique (`company_id`, `email`); btree on `email`.
-- `outreach_messages`: (`user_id`, `status`, `scheduled_for`); (`contact_id`); unique `idempotency_key`.
+- `outreach_messages`: (`user_id`, `status`, `scheduled_for`); (`contact_id`); unique `idempotency_key`; unique (`user_id`, `job_id`) where `status <> 'cancelled'` and `type = 'initial'` (one open email per job, migration 0020).
 - `direct_applications`: (`user_id`, `status`); unique (`user_id`, `job_id`).
 - `resumes`: partial unique on (`user_id`) where `is_primary`.
 - `linkedin_imports`: partial unique on (`user_id`) where `is_active`.
@@ -428,7 +429,8 @@ All functions below (except the two triggers) are executable by the **service ro
 - Preparation (migration 0018, service role only): `claim_application_preparations(limit, stuck_minutes, max_attempts)` first fails with `timeout` any row stuck past `stuck_minutes` that was already claimed `max_attempts` times, then claims the oldest `preparing` rows not being worked on (or stuck), counts the attempt and returns the job title, company, description and `resume_snapshot`; `complete_application_preparation(id, tailored_resume, cover_letter, ai_flags)` moves `preparing` to `ready_for_review` and adds an `application_ready` notification (bad input raises 22023); `fail_application_preparation(id, reason)` moves `preparing` to `failed`, refunds the use for the month of `prepare_requested_at` and adds an `application_failed` notification; both return false and change nothing for a row no longer `preparing`. `refund_usage(user_id, metric, period_start)` takes one off a counter, never below zero. `create_direct_application` also sets `prepare_requested_at` and resets `prepare_attempts` when it (re)starts a preparation. `claim_preparing_applications(n)` (0008) is no longer used.
 - Review (migration 0019, service role only): `save_application_review(user_id, id, tailored_resume, cover_letter, ai_flags)` stores the user's edits with the refreshed flags in one statement, only while `ready_for_review` (returns false otherwise; bad input raises 22023); `open_application_flags(ai_flags)` counts number and name flags not dismissed; `approve_direct_application` (replaced) raises `open_flags` while that count is above zero.
 - `approve_direct_application(id)` and `mark_applied(id)`: validate the transition and ownership.
-- `approve_outreach(message_id)`: described in Section 5.
+- `approve_outreach(message_id)`: described in Section 5; since migration 0020 it also raises `gmail_not_connected` without an active Gmail connection.
+- Drafts (migration 0020, service role only): `create_outreach_draft(user_id, job_id, contact_id, subject, body, ai_flags)` checks the job is an active Outreach job in the user's feed, the contact works at its company, is `valid` and is on neither do-not-contact list, and the subject is one line; a second open email for the job raises `draft_exists`. `unapprove_outreach(user_id, id)` moves `approved` back to `draft` (clears `approved_at` and `scheduled_for`); `skip_outreach(user_id, id)` moves `draft` or `approved` to `cancelled`. Neither touches an email that is `sending` or later.
 - `increment_usage(user_id, metric)`: atomic upsert on `usage_counters`.
 - `consume_usage(user_id, metric, limit)`: adds one only while this month's count is below `limit` (null means unlimited) and returns whether it did; the plan limit check and the count happen in one statement (migration 0013).
 - `claim_queued_search_runs(n)`, `claim_preparing_applications(n)`, `claim_due_outreach(n)`, `claim_pending_companies(n)`: use `FOR UPDATE SKIP LOCKED` for the Edge Functions.

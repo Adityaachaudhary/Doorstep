@@ -144,6 +144,7 @@ export async function getJobDetail(userId: string, jobId: string): Promise<JobDe
       .select("id")
       .eq("user_id", userId)
       .eq("job_id", jobId)
+      .neq("status", "cancelled")
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
@@ -210,41 +211,4 @@ export async function getJobDetail(userId: string, jobId: string): Promise<JobDe
     applicationId: (application.data as { id: string } | null)?.id ?? null,
     usage: usage ? { planName: usage.plan.name, used: usage.used, limit: usage.limit } : null,
   };
-}
-
-export interface ListItem {
-  id: string;
-  status: string;
-  created_at: string;
-  job_id: string;
-  title: string;
-  company: string;
-}
-
-type JoinedJob = { title: string; company_name: string } | { title: string; company_name: string }[] | null;
-
-function shapeList(rows: unknown): ListItem[] {
-  return (
-    (rows ?? []) as Array<{ id: string; status: string; created_at: string; job_id: string; job: JoinedJob }>
-  ).map((r) => {
-    const j = Array.isArray(r.job) ? r.job[0] : r.job;
-    return {
-      id: r.id,
-      status: r.status,
-      created_at: r.created_at,
-      job_id: r.job_id,
-      title: j?.title ?? "Job",
-      company: j?.company_name ?? "",
-    };
-  });
-}
-
-export async function listOutreach(): Promise<ListItem[]> {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("outreach_messages")
-    .select("id,status,created_at,job_id,job:jobs(title,company_name)")
-    .order("created_at", { ascending: false })
-    .limit(100);
-  return shapeList(data);
 }

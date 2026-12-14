@@ -1,0 +1,427 @@
+import "server-only";
+import { OUTREACH } from "@/config/constants";
+import { getPlan } from "@/config/plans";
+import { getLLM, type LLMProvider } from "@/lib/ai";
+import type { StructuredProfile } from "@/lib/ai/schemas/profile";
+import { parseFlags, type ReviewFlags } from "@/lib/applications/review";
+import { selectContact } from "@/lib/contacts/select";
+import { toStructuredProfile } from "@/lib/documents/resume-structure";
+import { AppError } from "@/lib/errors";
+import { logger } from "@/lib/logger";
+import {
+  OUTREACH_ERRORS,
+  OUTREACH_STATUS_FILTERS,
+  generateDraft,
+  type DraftEdits,
+  type OutreachStatus,
+} from "@/lib/outreach/draft";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+import type { EmailStatus } from "@/types/domain";
+import { getGmailConnection } from "@/server/services/gmail";
+import { consumeUsage, refundUsage } from "@/server/services/usage";
+
+/**
+ * Outreach drafts (task T21, appflow.md 10). "Write email" picks the best valid contact, counts one draft
+ * against the plan and asks the AI for a short email; the user edits it and approves it, one email at a
+ * time. Nothing is sent here: sending is the send-outreach Edge Function (task T22).
+ */
+
+function toAppError(message: string | undefined, event: string, code?: string): AppError {
+  const known = message ? OUTREACH_ERRORS[message] : undefined;
+  if (known) return new AppError(known[0], known[1]);
+  logger.error(event, { code });
+  return new AppError("INTERNAL", "That did not work. Try again in a moment.");
+}
+
+type JoinedJob<T> = T | T[] | null;
+const one = <T>(value: JoinedJob<T>): T | null => (Array.isArray(value) ? (value[0] ?? null) : value);
+
+async function openDraftFor(userId: string, jobId: string): Promise<string | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("outreach_messages")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("job_id", jobId)
+    .neq("status", "cancelled")
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    logger.error("outreach.read_failed", { code: error.code });
+    throw new AppError("INTERNAL", "Your emails could not be loaded. Try again in a moment.");
+  }
+  return (data as { id: string } | null)?.id ?? null;
+}
+
+interface SourceProfile {
+  text: string;
+  profile: StructuredProfile;
+}
+
+async function draftInputs(userId: string): Promise<{
+  name: string;
+  resume: SourceProfile | null;
+  linkedin: SourceProfile | null;
+}> {
+  const supabase = await createClient();
+  const [resume, linkedin, profile] = await Promise.all([
+    supabase
+      .from("resumes")
+      .select("parsed_text,structured")
+      .eq("user_id", userId)
+      .order("is_primary", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("linkedin_imports")
+      .select("parsed_text,structured")
+      .eq("user_id", userId)
+      .eq("is_active", true)
+      .order("imported_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase.from("profiles").select("full_name").eq("id", userId).maybeSingle(),
+  ]);
+  if (resume.error || linkedin.error) {
+    logger.error("outreach.inputs_failed", { code: (resume.error ?? linkedin.error)?.code });
+    throw new AppError("INTERNAL", "Your profile could not be loaded. Try again in a moment.");
+  }
+  const toSource = (row: unknown): SourceProfile | null => {
+    const r = row as { parsed_text?: string | null; structured?: unknown } | null;
+    return r ? { text: r.parsed_text ?? "", profile: toStructuredProfile(r.structured) } : null;
+  };
+  const resumeSource = toSource(resume.data);
+  const fullName = (profile.data as { full_name?: string | null } | null)?.full_name ?? "";
+  return {
+    name: resumeSource?.profile.contact.name || fullName,
+    resume: resumeSource,
+    linkedin: toSource(linkedin.data),
+  };
+}
+
+/**
+ * "Write email" on an Outreach job. An open email for the job is returned as it is (nothing counted).
+ * Otherwise: best valid contact, one draft counted, AI draft, honesty check, saved as a draft. The use is
+ * refunded when the draft cannot be made.
+ */
+export async function createOutreachDraft(
+  userId: string,
+  jobId: string,
+  opts: { llm?: LLMProvider } = {},
+): Promise<{ id: string }> {
+  const existing = await openDraftFor(userId, jobId);
+  if (existing) return { id: existing };
+
+  const supabase = await createClient();
+  const { data: jobRow, error: jobError } = await supabase
+    .from("jobs")
+    .select("id,title,company_name,company_id,description,route,is_active")
+    .eq("id", jobId)
+    .maybeSingle();
+  if (jobError) {
+    logger.error("outreach.job_failed", { code: jobError.code });
+    throw new AppError("INTERNAL", "This job could not be loaded. Try again in a moment.");
+  }
+  const job = jobRow as {
+    title: string;
+    company_name: string;
+    company_id: string | null;
+    description: string | null;
+    route: string;
+    is_active: boolean;
+  } | null;
+  if (!job || !job.is_active) throw new AppError("NOT_FOUND", "This job is no longer listed.");
+  if (job.route !== "outreach" || !job.company_id) {
+    throw new AppError("CONFLICT", "This job is not set up for Outreach.");
+  }
+
+  const { data: contactRows } = await supabase
+    .from("contacts")
+    .select("id,email,email_status,full_name,title,found_at")
+    .eq("company_id", job.company_id)
+    .eq("email_status", "valid")
+    .limit(50);
+  const contact = selectContact(
+    (
+      (contactRows ?? []) as Array<{
+        id: string;
+        email: string;
+        email_status: EmailStatus;
+        full_name: string | null;
+        title: string | null;
+        found_at: string | null;
+      }>
+    ).map((c) => ({
+      id: c.id,
+      email: c.email,
+      emailStatus: c.email_status,
+      fullName: c.full_name,
+      title: c.title,
+      foundAt: c.found_at,
+    })),
+    { title: job.title },
+  );
+  if (!contact)
+    throw new AppError("NOT_FOUND", "No verified contact is available for this company right now.");
+
+  const inputs = await draftInputs(userId);
+  if (!inputs.resume) throw new AppError("VALIDATION", "Upload your resume in Profile first.");
+  const llm = opts.llm ?? getLLM();
+
+  await consumeUsage(
+    userId,
+    "drafts_generated",
+    (plan) =>
+      `You have used all ${plan.limits.drafts_generated} email drafts on the ${plan.name} plan this month.`,
+  );
+  let draft;
+  try {
+    draft = await generateDraft(llm, {
+      candidateName: inputs.name,
+      resume: inputs.resume,
+      linkedin: inputs.linkedin,
+      job: { title: job.title, company: job.company_name, description: job.description ?? "" },
+      contact: { name: contact.fullName ?? "", title: contact.title ?? "" },
+    });
+  } catch (error) {
+    await refundUsage(userId, "drafts_generated");
+    if (error instanceof AppError && error.code === "VALIDATION") throw error;
+    logger.error("outreach.draft_failed", { code: error instanceof AppError ? error.code : "unknown" });
+    throw new AppError("AI_FAILED", "The AI could not write this email this time. Try again.");
+  }
+
+  const { data, error } = await createAdminClient().rpc("create_outreach_draft", {
+    p_user_id: userId,
+    p_job_id: jobId,
+    p_contact_id: contact.id,
+    p_subject: draft.subject,
+    p_body: draft.body,
+    p_ai_flags: draft.flags,
+  });
+  if (error || !data) {
+    await refundUsage(userId, "drafts_generated");
+    if (error?.message === "draft_exists") {
+      const id = await openDraftFor(userId, jobId);
+      if (id) return { id };
+    }
+    throw toAppError(error?.message, "outreach.create_failed", error?.code);
+  }
+  logger.info("outreach.drafted", { flags: draft.flags.items.length });
+  return { id: (data as { id: string }).id };
+}
+
+export interface OutreachListItem {
+  id: string;
+  status: OutreachStatus;
+  subject: string;
+  updatedAt: string;
+  scheduledFor: string | null;
+  sentAt: string | null;
+  jobTitle: string;
+  company: string;
+  contactName: string;
+}
+
+export async function listOutreach(
+  status: OutreachStatus | null,
+): Promise<{ items: OutreachListItem[]; counts: Record<OutreachStatus, number> & { all: number } }> {
+  const supabase = await createClient();
+  let query = supabase
+    .from("outreach_messages")
+    .select(
+      "id,status,subject,updated_at,scheduled_for,sent_at,job:jobs(title,company_name),contact:contacts(full_name)",
+    )
+    .order("updated_at", { ascending: false })
+    .limit(200);
+  if (status) query = query.eq("status", status);
+  const [list, statuses] = await Promise.all([
+    query,
+    supabase.from("outreach_messages").select("status").limit(2000),
+  ]);
+  if (list.error || statuses.error) {
+    logger.error("outreach.list_failed", { code: (list.error ?? statuses.error)?.code });
+    throw new AppError("INTERNAL", "Your emails could not be loaded. Try again in a moment.");
+  }
+  const counts = Object.fromEntries([["all", 0], ...OUTREACH_STATUS_FILTERS.map((s) => [s, 0])]) as Record<
+    OutreachStatus,
+    number
+  > & { all: number };
+  for (const row of (statuses.data ?? []) as Array<{ status: OutreachStatus }>) {
+    counts.all++;
+    if (row.status in counts) counts[row.status]++;
+  }
+  const items = (
+    (list.data ?? []) as Array<{
+      id: string;
+      status: OutreachStatus;
+      subject: string;
+      updated_at: string;
+      scheduled_for: string | null;
+      sent_at: string | null;
+      job: JoinedJob<{ title: string; company_name: string }>;
+      contact: JoinedJob<{ full_name: string | null }>;
+    }>
+  ).map((r) => ({
+    id: r.id,
+    status: r.status,
+    subject: r.subject,
+    updatedAt: r.updated_at,
+    scheduledFor: r.scheduled_for,
+    sentAt: r.sent_at,
+    jobTitle: one(r.job)?.title ?? "Job",
+    company: one(r.job)?.company_name ?? "",
+    contactName: one(r.contact)?.full_name ?? "",
+  }));
+  return { items, counts };
+}
+
+export interface OutreachDraftView {
+  id: string;
+  status: OutreachStatus;
+  subject: string;
+  body: string;
+  scheduledFor: string | null;
+  approvedAt: string | null;
+  sentAt: string | null;
+  errorCode: string | null;
+  flags: ReviewFlags;
+  job: { id: string; title: string; company: string };
+  contact: { name: string; title: string; email: string; emailStatus: EmailStatus };
+  gmail: { connected: boolean; address: string | null };
+  sending: { allowed: boolean; dailyCap: number; planName: string };
+}
+
+/** One email for the editor: the message, its job and contact, the Gmail connection and the sending cap. */
+export async function getOutreachDraft(userId: string, id: string): Promise<OutreachDraftView | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("outreach_messages")
+    .select(
+      "id,status,subject,body,scheduled_for,approved_at,sent_at,error_code,ai_flags,job_id," +
+        "job:jobs(title,company_name),contact:contacts(full_name,title,email,email_status)",
+    )
+    .eq("user_id", userId)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) {
+    logger.error("outreach.draft_read_failed", { code: error.code });
+    throw new AppError("INTERNAL", "This email could not be loaded. Try again in a moment.");
+  }
+  if (!data) return null;
+  const row = data as unknown as {
+    id: string;
+    status: OutreachStatus;
+    subject: string;
+    body: string;
+    scheduled_for: string | null;
+    approved_at: string | null;
+    sent_at: string | null;
+    error_code: string | null;
+    ai_flags: unknown;
+    job_id: string;
+    job: JoinedJob<{ title: string; company_name: string }>;
+    contact: JoinedJob<{
+      full_name: string | null;
+      title: string | null;
+      email: string;
+      email_status: EmailStatus;
+    }>;
+  };
+  const [gmail, sending] = await Promise.all([getGmailConnection(userId), sendingAllowance(userId)]);
+  const job = one(row.job);
+  const contact = one(row.contact);
+  return {
+    id: row.id,
+    status: row.status,
+    subject: row.subject,
+    body: row.body,
+    scheduledFor: row.scheduled_for,
+    approvedAt: row.approved_at,
+    sentAt: row.sent_at,
+    errorCode: row.error_code,
+    flags: parseFlags(row.ai_flags),
+    job: { id: row.job_id, title: job?.title ?? "Job", company: job?.company_name ?? "" },
+    contact: {
+      name: contact?.full_name ?? "",
+      title: contact?.title ?? "",
+      email: contact?.email ?? "",
+      emailStatus: contact?.email_status ?? "unknown",
+    },
+    gmail: { connected: Boolean(gmail && !gmail.revokedAt), address: gmail?.googleEmail ?? null },
+    sending,
+  };
+}
+
+/** The user's daily cap: their own setting, never above their plan's cap. Zero means no sending. */
+async function sendingAllowance(
+  userId: string,
+): Promise<{ allowed: boolean; dailyCap: number; planName: string }> {
+  const supabase = await createClient();
+  const [profile, candidate] = await Promise.all([
+    supabase.from("profiles").select("plan").eq("id", userId).maybeSingle(),
+    supabase.from("candidate_profiles").select("daily_send_cap").eq("user_id", userId).maybeSingle(),
+  ]);
+  const plan = getPlan((profile.data as { plan?: string } | null)?.plan);
+  const own =
+    (candidate.data as { daily_send_cap?: number } | null)?.daily_send_cap ?? OUTREACH.defaultDailySendCap;
+  const dailyCap = Math.max(0, Math.min(own, plan.maxDailySendCap));
+  const monthly = plan.limits.outreach_sent;
+  return { allowed: dailyCap > 0 && monthly !== 0, dailyCap, planName: plan.name };
+}
+
+/** Saves the user's subject and body (only while a draft; the database checks it too). */
+export async function saveOutreachDraft(userId: string, id: string, edits: DraftEdits): Promise<void> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("outreach_messages")
+    .update({ subject: edits.subject, body: edits.body })
+    .eq("user_id", userId)
+    .eq("id", id)
+    .eq("status", "draft")
+    .select("id");
+  if (error) {
+    logger.error("outreach.save_failed", { code: error.code });
+    throw new AppError("INTERNAL", "Your changes could not be saved. Try again in a moment.");
+  }
+  if (!data || data.length === 0) throw new AppError("CONFLICT", "This email can no longer be edited.");
+}
+
+/**
+ * The user approves this one email. Checks Gmail and the plan's sending allowance here for a clear message;
+ * approve_outreach checks the contact, the do-not-contact lists and Gmail again and picks the send slot.
+ */
+export async function approveOutreach(userId: string, id: string): Promise<{ scheduledFor: string | null }> {
+  const [gmail, sending] = await Promise.all([getGmailConnection(userId), sendingAllowance(userId)]);
+  if (!gmail || gmail.revokedAt) {
+    throw new AppError("GMAIL_NOT_CONNECTED", "Connect Gmail in Settings before approving emails.");
+  }
+  if (!sending.allowed) {
+    throw new AppError(
+      "PLAN_LIMIT",
+      `Sending email is not included in the ${sending.planName} plan. Upgrade in Billing to send approved emails.`,
+    );
+  }
+  const { data, error } = await createAdminClient().rpc("approve_outreach", {
+    p_user_id: userId,
+    p_message_id: id,
+    p_daily_cap: sending.dailyCap,
+    p_min_spacing_minutes: OUTREACH.minSpacingMinutes,
+    p_window_start_hour: OUTREACH.sendWindowStartHourUtc,
+  });
+  if (error || !data) throw toAppError(error?.message, "outreach.approve_failed", error?.code);
+  logger.info("outreach.approved");
+  return { scheduledFor: (data as { scheduled_for: string | null }).scheduled_for };
+}
+
+async function transition(fn: "unapprove_outreach" | "skip_outreach", userId: string, id: string) {
+  const { error } = await createAdminClient().rpc(fn, { p_user_id: userId, p_id: id });
+  if (error) throw toAppError(error.message, "outreach.transition_failed", error.code);
+}
+
+/** Back to draft to edit before sending starts. */
+export const unapproveOutreach = (userId: string, id: string) => transition("unapprove_outreach", userId, id);
+
+/** Skip a draft or cancel an approved email before sending starts. */
+export const skipOutreach = (userId: string, id: string) => transition("skip_outreach", userId, id);
