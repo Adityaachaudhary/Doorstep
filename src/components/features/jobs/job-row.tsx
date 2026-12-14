@@ -6,13 +6,11 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
+import { ADZUNA_CREDIT_URL } from "@/lib/jobs/feed";
 import { humanize } from "@/lib/utils";
 import { setMatchStateAction } from "@/server/actions/jobs";
 import type { FeedItem } from "@/server/services/jobs";
 import type { MatchState } from "@/types/domain";
-
-/** Adzuna's licence: every Adzuna listing shown carries its name linked to its site (docs/Memory.md, D-035). */
-const ADZUNA_URL = "https://www.adzuna.co.in";
 
 export function JobRow({
   item,
@@ -65,7 +63,7 @@ export function JobRow({
           ) : null}
           {item.source === "adzuna" ? (
             <a
-              href={ADZUNA_URL}
+              href={ADZUNA_CREDIT_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="text-caption text-fg-muted underline underline-offset-4"

@@ -1,6 +1,9 @@
 import type { StatusFilter } from "@/lib/jobs/filters";
 import type { MatchState } from "@/types/domain";
 
+/** Adzuna's licence: every Adzuna listing shown carries its name linked to its site (docs/Memory.md, D-035). */
+export const ADZUNA_CREDIT_URL = "https://www.adzuna.co.in";
+
 /** Feed rows as the list holds them; only the fields these helpers read. */
 interface Row {
   job_id: string;
