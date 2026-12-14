@@ -20,7 +20,20 @@ export default function PrivacyPage() {
         <h2 className="text-h3 text-fg">Gmail access</h2>
         <p>
           If you connect Gmail, Doorstep asks only for permission to send email on your behalf. It does not
-          read your inbox. You can disconnect at any time.
+          read your inbox. Doorstep sends an email only after you approve that specific email. You can
+          disconnect at any time in Settings, which also removes Doorstep&apos;s access at Google.
+        </p>
+        <p>
+          Doorstep&apos;s use and transfer of information received from Google APIs to any other app will
+          adhere to the{" "}
+          <a
+            href="https://developers.google.com/terms/api-services-user-data-policy"
+            className="text-primary underline underline-offset-4"
+          >
+            Google API Services User Data Policy
+          </a>
+          , including the Limited Use requirements. Doorstep does not use Gmail data to train AI models and
+          does not sell it or use it for advertising.
         </p>
         <h2 className="text-h3 text-fg">Hiring contacts</h2>
         <p>
