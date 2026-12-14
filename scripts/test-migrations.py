@@ -725,6 +725,51 @@ def main():
         check(f"{role} cannot call create_direct_application", expect_error("select public.create_direct_application(%s,%s,%s)", (u4, prep_jobs[0], resume4)))
     as_role("postgres")
 
+    # --- T19: application review (0019)
+    as_role("postgres")
+    check("migration 0019 can be run a second time",
+          not expect_error(open(os.path.join(ROOT, "supabase", "migrations", "0019_application_review.sql")).read()))
+    as_role("service_role")
+    # a_stuck is still preparing from the T18 section; finish it with one open number flag.
+    cur.execute("""select public.complete_application_preparation(%s,'{"headline":"A"}'::jsonb,'Dear team',
+                   '{"version":1,"items":[{"section":"summary","kind":"number","value":"12"},
+                                          {"section":"skills","kind":"skill","value":"Go"}]}'::jsonb)""", (a_stuck,))
+    check("review: application is ready", app_row(a_stuck)[0] == "ready_for_review")
+    cur.execute("select public.open_application_flags(ai_flags) from public.direct_applications where id=%s", (a_stuck,))
+    check("an open number flag counts, a skill note does not", cur.fetchone()[0] == 1)
+    check("approval is refused while a flag is open",
+          expect_error("select public.approve_direct_application(%s,%s)", (u4, a_stuck)))
+    check("save rejects flags without an items list",
+          expect_error("select public.save_application_review(%s,%s,'{}'::jsonb,'Dear team','{}'::jsonb)", (u4, a_stuck)))
+    check("save rejects an empty cover letter",
+          expect_error("select public.save_application_review(%s,%s,'{}'::jsonb,' ','{\"items\":[]}'::jsonb)", (u4, a_stuck)))
+    cur.execute("select public.save_application_review(%s,%s,'{}'::jsonb,'x','{\"items\":[]}'::jsonb)", (u1, a_stuck))
+    check("save does nothing for another user's application", cur.fetchone()[0] is False)
+    cur.execute("""select public.save_application_review(%s,%s,'{"headline":"B"}'::jsonb,'Edited letter',
+                   '{"version":1,"items":[{"section":"summary","kind":"number","value":"12","dismissed":true}]}'::jsonb)""",
+                (u4, a_stuck))
+    check("save stores the edits and flags while ready_for_review", cur.fetchone()[0] is True)
+    cur.execute("select cover_letter, tailored_resume->>'headline' from public.direct_applications where id=%s", (a_stuck,))
+    check("saved edits are stored", cur.fetchone() == ("Edited letter", "B"))
+    cur.execute("select (public.approve_direct_application(%s,%s)).status", (u4, a_stuck))
+    check("approval works once every flag is dismissed", cur.fetchone()[0] == "approved")
+    cur.execute("select public.save_application_review(%s,%s,'{}'::jsonb,'Late edit','{\"items\":[]}'::jsonb)", (u4, a_stuck))
+    check("save does nothing after approval", cur.fetchone()[0] is False)
+    check("approving twice is refused", expect_error("select public.approve_direct_application(%s,%s)", (u4, a_stuck)))
+    cur.execute("select (public.mark_applied(%s,%s)).status", (u4, a_stuck))
+    check("an approved application can be marked applied", cur.fetchone()[0] == "applied")
+    check("an applied application cannot be cancelled", expect_error("select public.cancel_direct_application(%s,%s)", (u4, a_stuck)))
+
+    for role in ("authenticated", "anon"):
+        as_role(role, u4 if role == "authenticated" else None)
+        check(f"{role} cannot call save_application_review",
+              expect_error("select public.save_application_review(%s,%s,'{}'::jsonb,'x','{\"items\":[]}'::jsonb)", (u4, a_done)))
+        check(f"{role} cannot call approve_direct_application", expect_error("select public.approve_direct_application(%s,%s)", (u4, a_done)))
+        check(f"{role} cannot call open_application_flags", expect_error("select public.open_application_flags('{}'::jsonb)"))
+    as_role("authenticated", u4)
+    check("user cannot write ai_flags directly", expect_error("update public.direct_applications set ai_flags='{}' where id=%s", (a_done,)))
+    as_role("postgres")
+
     conn.rollback()
     server.cleanup()
     print()

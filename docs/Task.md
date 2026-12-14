@@ -34,7 +34,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T16 | Done | 2026-12-14: feed from one database call (`job_feed`, migration 0017) with keyset "Show more", tab counts within the filters, status "Acted on", filters in a drawer on small screens, loading skeleton, Adzuna credit on Adzuna jobs. Migration 0017 is on the hosted project (run by the founder, checked) |
 | T17 | Done | 2026-12-14: action per category (Write email with the picked verified contact, Prepare application), View draft or application once acted, plan-limit message with a Billing link, "Why this job matches" from the scoring reasons, plain-text description, Adzuna credit. Buttons call the stub actions until T18 and T21 |
 | T18 | Done (code) | 2026-12-14: Prepare application on the job detail counts the use and creates the row; `prepare-application` Edge Function (claim 2 per call, tailor resume and write cover letter in one AI call, merge so only the model's wording is taken and every fact comes from the resume, validate numbers, names and skills into `ai_flags`, fail with a reason code and a refund after 3 attempts), migration 0018, PDFs with `pdf-lib` 1.17.1 stored under `documents/{user}/generated/{application}/`. Migration 0018 is on the hosted project (run by the founder, checked); secrets, deploy and Cron wait for the founder (see `Memory.md`) |
-| T19 | Stub | Planned screens in `src/server/actions/later.ts`; database transitions are done |
+| T19 | Done (code) | 2026-12-14: applications list with status filters and counts; review screen with tailored resume, cover letter and job description side by side, "Changed by AI" markers with the original text, checks to edit away or dismiss (approval refused in the database while one is open, migration 0019), write a section again (counts one tailored application), approve (PDFs generated), download via 60-second links, Open job site, Mark as applied, cancel, try again. Migration 0019 is on the hosted project (checked) |
 | T20 | Stub | Gmail crypto, MIME, OAuth and send helpers exist and are unit tested (crypto, MIME). Callback route returns 501 |
 | T21 to T22 | Stub | Edge Function stub; `approve_outreach` and `claim_due_outreach` are done in the database |
 | T23 | Built | Opt-out page and action written; verify against a real database |
@@ -188,7 +188,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Acceptance: output uses only source facts; unit tests for the validator with injected false facts; limits enforced; failed preparation moves to `failed` with retry.
 - Out of scope: review UI.
 
-### [ ] T19. Review screen, applications list, mark applied (L)
+### [x] T19. Review screen, applications list, mark applied (L)
 - Depends on: T18
 - Follow: `appflow.md` 9, `design.md` 6
 - Deliverables: applications list with status badges and filters; review screen (tailored resume editor, cover letter editor, job description, AI flag handling, regenerate section); approve action; PDF download via signed URLs; "Open job site" (opens `apply_url` in a new tab); "Mark as applied"; cancel; notifications.

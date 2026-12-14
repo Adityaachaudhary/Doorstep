@@ -7,16 +7,6 @@ import { notBuilt, type ActionResult } from "@/lib/errors";
  * wired now. Replace each body in its task; keep the signature and the ActionResult contract.
  */
 
-/** T19: user approves the tailored documents. */
-export async function approveApplicationAction(_id: string): Promise<ActionResult<null>> {
-  return notBuilt("T19");
-}
-
-/** T19: user marks the application as applied (self-reported). */
-export async function markAppliedAction(_id: string): Promise<ActionResult<null>> {
-  return notBuilt("T19");
-}
-
 /** T21: pick the best valid contact and create an AI-drafted email (status draft). */
 export async function createOutreachDraftAction(_jobId: string): Promise<ActionResult<{ id: string }>> {
   return notBuilt("T21");

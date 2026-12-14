@@ -239,16 +239,6 @@ function shapeList(rows: unknown): ListItem[] {
   });
 }
 
-export async function listApplications(): Promise<ListItem[]> {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("direct_applications")
-    .select("id,status,created_at,job_id,job:jobs(title,company_name)")
-    .order("created_at", { ascending: false })
-    .limit(100);
-  return shapeList(data);
-}
-
 export async function listOutreach(): Promise<ListItem[]> {
   const supabase = await createClient();
   const { data } = await supabase
