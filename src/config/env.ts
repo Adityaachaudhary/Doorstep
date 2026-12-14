@@ -18,6 +18,15 @@ const serverSchema = z.object({
   GROQ_MODEL: z.string().min(1).optional(),
   STRIPE_SECRET_KEY: z.string().min(1).optional(),
   STRIPE_WEBHOOK_SECRET: z.string().min(1).optional(),
+  /** Stripe Price ids (price_...) of the monthly Starter and Pro plans (T25). Prices live in Stripe. */
+  STRIPE_PRICE_STARTER: z
+    .string()
+    .regex(/^price_/)
+    .optional(),
+  STRIPE_PRICE_PRO: z
+    .string()
+    .regex(/^price_/)
+    .optional(),
   GOOGLE_CLIENT_ID: z.string().min(1).optional(),
   GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
   GOOGLE_GMAIL_REDIRECT_URI: z.string().url().optional(),

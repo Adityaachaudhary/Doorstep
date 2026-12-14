@@ -1172,6 +1172,72 @@ def main():
     cur.execute("select count(*) from public.notifications where user_id=%s and read_at is null", (s1,))
     check("another user's notifications stay unread", cur.fetchone()[0] == s1_unread and s1_unread > 0)
 
+    # --- T25: Stripe billing (0023)
+    as_role("postgres")
+    b1, b2 = str(uuid.uuid4()), str(uuid.uuid4())
+    cur.execute("insert into auth.users (id, email, raw_user_meta_data) values (%s,'bill1@x.test','{}'), (%s,'bill2@x.test','{}')", (b1, b2))
+    cur.execute("insert into public.jobs (source, source_kind, source_job_id, company_name, title, apply_url, dedupe_hash, route) values ('t25','api','keep','Keep Co','Keeper','https://k.example','t25keep','outreach') returning id")
+    keep_job = cur.fetchone()[0]
+    cur.execute("insert into public.job_matches (user_id, job_id, score) values (%s,%s,70)", (b1, keep_job))
+    as_role("service_role")
+    cur.execute("select public.ensure_stripe_customer(%s,'cus_b1')", (b1,))
+    check("ensure_stripe_customer stores the customer", cur.fetchone()[0] == "cus_b1")
+    cur.execute("select public.ensure_stripe_customer(%s,'cus_b1_race')", (b1,))
+    check("a second customer for the same user keeps the first", cur.fetchone()[0] == "cus_b1")
+    check("an empty customer id is refused", expect_error("select public.ensure_stripe_customer(%s,' ')", (b2,)))
+
+    def apply_sub(evt, cus, sub_id, plan, status, typ="customer.subscription.updated"):
+        cur.execute("select public.apply_stripe_subscription(%s,%s,%s,%s,%s,%s, now() + interval '30 days')",
+                    (evt, typ, cus, sub_id, plan, status))
+        return cur.fetchone()[0]
+
+    def plan_of(uid):
+        cur.execute("select p.plan::text, s.status::text, s.stripe_subscription_id from public.profiles p join public.subscriptions s on s.user_id = p.id where p.id=%s", (uid,))
+        return cur.fetchone()
+
+    def billing_notes(uid):
+        cur.execute("select type from public.notifications where user_id=%s and type like 'billing_%%' order by created_at, type", (uid,))
+        return [r[0] for r in cur.fetchall()]
+
+    check("checkout completion applies the paid plan", apply_sub("evt_1", "cus_b1", "sub_1", "pro", "active", "checkout.session.completed") == "applied")
+    check("an active subscription sets the profile plan", plan_of(b1) == ("pro", "active", "sub_1"))
+    check("a replayed event is a duplicate", apply_sub("evt_1", "cus_b1", "sub_1", "starter", "canceled") == "duplicate")
+    check("a duplicate changes nothing", plan_of(b1) == ("pro", "active", "sub_1"))
+    check("an unknown customer changes nothing", apply_sub("evt_x", "cus_nobody", "sub_x", "pro", "active") == "unknown_customer")
+
+    check("a failed payment is applied", apply_sub("evt_2", "cus_b1", "sub_1", "pro", "past_due", "invoice.payment_failed") == "applied")
+    check("past_due restricts the account to Free limits", plan_of(b1) == ("free", "past_due", "sub_1"))
+    cur.execute("select count(*) from public.job_matches where user_id=%s", (b1,))
+    check("restricting deletes no data", cur.fetchone()[0] == 1)
+    check("the user is told the payment failed", billing_notes(b1) == ["billing_payment_failed"])
+    apply_sub("evt_3", "cus_b1", "sub_1", "pro", "past_due")
+    check("a second past_due event does not notify again", billing_notes(b1) == ["billing_payment_failed"])
+    apply_sub("evt_4", "cus_b1", "sub_1", "pro", "active", "invoice.paid")
+    check("payment fixed restores the paid plan", plan_of(b1) == ("pro", "active", "sub_1"))
+    check("the user is told the plan is back", billing_notes(b1) == ["billing_payment_failed", "billing_restored"])
+
+    apply_sub("evt_5", "cus_b1", "sub_2", "starter", "active", "customer.subscription.created")
+    check("a new subscription replaces the old one", plan_of(b1) == ("starter", "active", "sub_2"))
+    check("an older subscription ending does not undo the newer one",
+          apply_sub("evt_6", "cus_b1", "sub_1", "pro", "canceled", "customer.subscription.deleted") == "stale")
+    check("a stale event leaves the plan", plan_of(b1) == ("starter", "active", "sub_2"))
+    apply_sub("evt_7", "cus_b1", "sub_2", "starter", "canceled", "customer.subscription.deleted")
+    check("cancelling moves the user to Free", plan_of(b1) == ("free", "canceled", "sub_2"))
+    cur.execute("select count(*) from public.webhook_events where id like 'evt_%%'")
+    check("every processed event id is recorded once", cur.fetchone()[0] == 8)
+
+    for role in ("authenticated", "anon"):
+        as_role(role, b1 if role == "authenticated" else None)
+        check(f"{role} cannot call ensure_stripe_customer",
+              expect_error("select public.ensure_stripe_customer(%s,'cus_hack')", (b2,)))
+        check(f"{role} cannot call apply_stripe_subscription",
+              expect_error("select public.apply_stripe_subscription('evt_h','t','cus_b1','sub_h','pro','active', null)"))
+    as_role("authenticated", b1)
+    check("a user cannot set their own plan",
+          expect_error("update public.profiles set plan='pro' where id=%s", (b1,))
+          or (cur.execute("select plan::text from public.profiles where id=%s", (b1,)) or cur.fetchone()[0] == "free"))
+    as_role("postgres")
+
     conn.rollback()
     server.cleanup()
     print()
