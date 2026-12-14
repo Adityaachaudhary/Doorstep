@@ -42,7 +42,8 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T24 | Done (code) | 2026-12-14: dashboard counts are exact database counts per status (each links to its filtered list); a section with nothing in it shows an empty state that leads to its jobs; latest changed items link to their pages; Recent activity built from the item timestamps (no replies, delivery or proof); onboarding checklist kept; the bell shows the exact unread count and marks notifications read when opened. No migration |
 | T25 | Done (code) | 2026-12-14: Checkout (subscription mode) and Customer Portal from the billing page; webhook route verifies the signature on the raw body, fetches the subscription again from Stripe and applies it in one transaction with the event id (replays are harmless, an older subscription ending cannot undo a newer one); `profiles.plan` is the paid plan only while active or trialing; past due restricts to Free limits with a banner and notification, nothing deleted; billing page with plan, status, usage and plan comparison. Migration 0023. Stripe test mode end to end waits for the founder's keys and prices |
 | T26 | Done (code) | 2026-12-14: Settings edits the name, changes the password (current password checked; Google-only accounts are told they have none), downloads a JSON export of every user-owned table with 24-hour links to stored files (no tokens or Stripe ids), and deletes the account after typing "delete my account": Stripe subscription cancelled now without refund (customer deleted; nothing is deleted if Stripe fails), stored files removed, Gmail token revoked at Google, auth user deleted (rows cascade), audit record without personal data. No migration |
-| T27 to T28 | Partly | Legal templates, landing and pricing pages are built |
+| T27 | Done (code) | 2026-12-14: Terms and Privacy rewritten as fuller templates (shared `LegalPage` layout, "Template, pending legal review" label, last updated date, numbered sections with an on-page list) matching what the product does (approval before every email, no submissions or job-site passwords, no guarantees, Limited Use, opt-outs, export and deletion, no refund on deletion, processors, cookies). Sign-up checkbox kept; "Continue with Google" now states that continuing accepts the Terms and Privacy Policy (it skipped the checkbox before). Legal links on the auth pages; marketing footer already had them. Placeholders for the lawyer listed in Memory open question 11. No migration |
+| T28 | Partly | Landing and pricing pages are built |
 | T29 to T33 | Not started | Gated scraping, hardening, observability, deployment. CI workflow exists |
 
 ---
@@ -254,7 +255,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Acceptance: deletion leaves no user files or rows; export contains everything the user owns.
 - Out of scope: notification preferences.
 
-### [ ] T27. Legal pages (S)
+### [x] T27. Legal pages (S)
 - Depends on: T02
 - Follow: `PRD.md` section 12, `design.md` 10
 - Deliverables: Terms and Privacy pages from templates marked "Template, pending legal review"; consent checkbox and links in sign-up; footer links.

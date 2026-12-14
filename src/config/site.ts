@@ -6,4 +6,6 @@ export const siteConfig = {
   legalEntity: "Doorstep (entity name to be added)",
   contactEmail: "hello@example.com",
   legalNotice: "Template, pending legal review",
+  /** Date shown on the Terms and Privacy pages. Change it whenever their text changes. */
+  legalUpdated: "14 December 2026",
 } as const;

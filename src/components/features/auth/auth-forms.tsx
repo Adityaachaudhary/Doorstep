@@ -59,6 +59,17 @@ function GoogleButton({ next }: { next: string }) {
       >
         Continue with Google
       </Button>
+      <p className="text-caption text-fg-muted">
+        By continuing with Google, you agree to the{" "}
+        <Link href="/terms" className="text-primary underline underline-offset-4">
+          Terms
+        </Link>{" "}
+        and{" "}
+        <Link href="/privacy" className="text-primary underline underline-offset-4">
+          Privacy Policy
+        </Link>
+        .
+      </p>
       <FormError message={error} />
     </div>
   );
