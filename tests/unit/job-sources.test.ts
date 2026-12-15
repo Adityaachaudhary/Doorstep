@@ -217,12 +217,12 @@ describe("Adzuna", () => {
       results: Array.from({ length: 50 }, (_, i) => ({ ...(body.results[0] as object), id: i })),
     };
     const { impl, calls } = fakeFetch([{ status: 200, body: many }]);
-    const source = createAdzunaSource({ appId: "id", appKey: "key", country: "in", http: http(impl) });
+    const source = createAdzunaSource({ appId: "id", appKey: "key", countries: ["in"], http: http(impl) });
     const page = await source.search!({ keywords: ["analyst"], locations: [] });
     expect(page.jobs).toHaveLength(50);
-    expect(page.nextCursor).toBe("2");
+    expect(page.nextCursor).toBe("0:2");
     expect(calls[0]!.url).toMatch(/^https:\/\/api\.adzuna\.com\/v1\/api\/jobs\/in\/search\/1\?/);
-    expect(await source.search!({ keywords: ["analyst"], locations: [] }, "4")).toEqual({ jobs: [] });
+    expect(await source.search!({ keywords: ["analyst"], locations: [] }, "0:4")).toEqual({ jobs: [] });
   });
 });
 

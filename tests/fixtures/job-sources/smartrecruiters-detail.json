@@ -1,0 +1,76 @@
+{
+  "id": "744000167243428",
+  "name": "Lead Engineer Analog ASIC Design (f/m/div.)",
+  "uuid": "b9cda9dd-cd7c-4510-9f79-ead7e8e7a572",
+  "jobId": "cd99841c-b2e8-407a-a609-d3b8f8edb3ad",
+  "jobAdId": "7baeace8-191f-4922-80e1-fcf996880067",
+  "defaultJobAd": true,
+  "refNumber": "REF293742O",
+  "company": {
+    "name": "Bosch Group",
+    "identifier": "BoschGroup"
+  },
+  "location": {
+    "city": "Reutlingen",
+    "region": "BW",
+    "country": "de",
+    "address": "Tübinger Straße 123",
+    "postalCode": "72770",
+    "remote": false,
+    "hybrid": true,
+    "latitude": "48.4994339",
+    "longitude": "9.1863663",
+    "fullLocation": "Reutlingen, BW, Germany"
+  },
+  "releasedDate": "2026-12-15T15:13:54.796Z",
+  "postingUrl": "https://jobs.smartrecruiters.com/BoschGroup/744000167243428-lead-engineer-analog-asic-design-f-m-div-",
+  "applyUrl": "https://jobs.smartrecruiters.com/BoschGroup/744000167243428-lead-engineer-analog-asic-design-f-m-div-?oga=true",
+  "referralUrl": "https://jobs.smartrecruiters.com/external-referrals/company/BoschGroup/publication/b9cda9dd-cd7c-4510-9f79-ead7e8e7a572?dcr_ci=BoschGroup",
+  "jobAd": {
+    "sections": {
+      "companyDescription": {
+        "title": "Company Description",
+        "text": "At Bosch, we shape the future by inventing high-quality technologies and services that spark enthusiasm and enrich people’s lives. Our promise to our associates is rock-solid: We grow together, we enjoy our work, and we inspire each other. Welcome to Bosch.The Robert Bosch GmbH is looking forward to"
+      },
+      "jobDescription": {
+        "title": "Job Description",
+        "text": "Are you ready to redefine the future of automotive power management? This is your opportunity to spearhead the development of cutting-edge analog ASIC solutions, driving innovation that powers the next generation of vehicles. Lead, innovate, and leave an indelible mark on an industry in constant evo"
+      },
+      "qualifications": {
+        "title": "Qualifications",
+        "text": "Education: completed university studies in Electrical Engineering or a comparable field, ideally with a focus on microelectronics or semiconductor developmentExperience and Knowledge: several years of professional experience in analog/mixed-signal IC development; expertise in power management with a"
+      },
+      "additionalInformation": {
+        "title": "Additional Information",
+        "text": "We offer flexible working models: from various part-time options to mobile working and job sharing. Feel free to contact us.Diversity and inclusion are not just trends for us but are firmly anchored in our corporate culture. Therefore, we welcome all applications, regardless of gender, age, disabili"
+      },
+      "videos": {
+        "title": "Videos To Watch",
+        "urls": ["https://www.youtube.com/watch?v=bguxnCnfAok"]
+      }
+    }
+  },
+  "active": true,
+  "visibility": "PUBLIC",
+  "industry": {
+    "id": "automotive",
+    "label": "Automotive"
+  },
+  "function": {
+    "id": "research",
+    "label": "Research"
+  },
+  "experienceLevel": {
+    "id": "associate",
+    "label": "Associate"
+  },
+  "typeOfEmployment": {
+    "id": "permanent",
+    "label": "Full-time"
+  },
+  "language": {
+    "code": "en",
+    "label": "English",
+    "labelNative": "English (US)"
+  }
+}

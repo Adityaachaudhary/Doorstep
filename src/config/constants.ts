@@ -196,6 +196,13 @@ export const JOB_SOURCES = {
   /** Adzuna results per request and the most pages read for one query. */
   adzunaPageSize: 50,
   adzunaMaxPages: 3,
+  /** SmartRecruiters postings per request, and the newest pages read per company board (T34). */
+  smartRecruitersPageSize: 20,
+  smartRecruitersMaxPages: 5,
+  /** Himalayas pages (20 jobs each) read per sweep; its data refreshes daily (T34). */
+  himalayasMaxPages: 10,
+  /** Hacker News comments per request; a monthly hiring thread has a few hundred (T34). */
+  hnHitsPerPage: 500,
   /** Stored description length; longer postings are cut. */
   maxDescriptionChars: 20_000,
 } as const;

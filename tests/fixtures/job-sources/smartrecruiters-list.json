@@ -1,0 +1,105 @@
+{
+  "offset": 0,
+  "limit": 2,
+  "totalFound": 5057,
+  "content": [
+    {
+      "id": "744000167243428",
+      "name": "Lead Engineer Analog ASIC Design (f/m/div.)",
+      "uuid": "b9cda9dd-cd7c-4510-9f79-ead7e8e7a572",
+      "jobAdId": "7baeace8-191f-4922-80e1-fcf996880067",
+      "defaultJobAd": true,
+      "refNumber": "REF293742O",
+      "company": {
+        "identifier": "BoschGroup",
+        "name": "Bosch Group"
+      },
+      "releasedDate": "2026-12-15T15:13:54.796Z",
+      "location": {
+        "city": "Reutlingen",
+        "region": "BW",
+        "country": "de",
+        "address": "Tübinger Straße 123",
+        "postalCode": "72770",
+        "remote": false,
+        "hybrid": true,
+        "latitude": "48.4994339",
+        "longitude": "9.1863663",
+        "fullLocation": "Reutlingen, BW, Germany"
+      },
+      "industry": {
+        "id": "automotive",
+        "label": "Automotive"
+      },
+      "department": {},
+      "function": {
+        "id": "research",
+        "label": "Research"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "experienceLevel": {
+        "id": "associate",
+        "label": "Associate"
+      },
+      "visibility": "PUBLIC",
+      "ref": "https://api.smartrecruiters.com/v1/companies/BoschGroup/postings/744000167243428",
+      "language": {
+        "code": "en",
+        "label": "English",
+        "labelNative": "English (US)"
+      }
+    },
+    {
+      "id": "744000167238770",
+      "name": "Pflichtpraktikum im Bereich Agile Softwareentwicklung, Automatisierung & KI",
+      "uuid": "58065bb3-5d93-4d1f-816e-cd316ccb0edd",
+      "jobAdId": "017185af-2704-41cd-b5a5-c612d1ef120f",
+      "defaultJobAd": true,
+      "refNumber": "REF300587M",
+      "company": {
+        "identifier": "BoschGroup",
+        "name": "Bosch Group"
+      },
+      "releasedDate": "2026-12-15T15:10:06.900Z",
+      "location": {
+        "city": "Abstatt",
+        "region": "BW",
+        "country": "de",
+        "address": "Robert-Bosch-Allee 1",
+        "postalCode": "74232",
+        "remote": false,
+        "hybrid": true,
+        "latitude": "49.0764748",
+        "longitude": "9.304121",
+        "fullLocation": "Abstatt, BW, Germany"
+      },
+      "industry": {
+        "id": "mechanical_engineering",
+        "label": "Mechanical Or Industrial Engineering"
+      },
+      "department": {},
+      "function": {
+        "id": "information_technology",
+        "label": "Information Technology"
+      },
+      "typeOfEmployment": {
+        "id": "permanent",
+        "label": "Full-time"
+      },
+      "experienceLevel": {
+        "id": "internship",
+        "label": "Internship"
+      },
+      "visibility": "PUBLIC",
+      "ref": "https://api.smartrecruiters.com/v1/companies/BoschGroup/postings/744000167238770",
+      "language": {
+        "code": "de",
+        "label": "German",
+        "labelNative": "Deutsch"
+      }
+    }
+  ]
+}

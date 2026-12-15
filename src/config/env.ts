@@ -38,10 +38,10 @@ const serverSchema = z.object({
   /** Adzuna job search API (T12). Free keys are for evaluation; a paid product needs Adzuna's licence. */
   ADZUNA_APP_ID: z.string().min(1).optional(),
   ADZUNA_APP_KEY: z.string().min(1).optional(),
-  /** Adzuna country site, for example "in", "gb" or "us". */
+  /** Adzuna country sites, comma-separated, for example "in" or "in,gb,us,ca,de" (T34). */
   ADZUNA_COUNTRY: z
     .string()
-    .regex(/^[a-z]{2}$/)
+    .regex(/^[a-z]{2}(,[a-z]{2})*$/)
     .default("in"),
   LINKEDIN_PROFILE_FETCH: z.enum(["disabled", "provider", "worker"]).default("disabled"),
   LINKEDIN_PROVIDER_API_KEY: z.string().optional(),

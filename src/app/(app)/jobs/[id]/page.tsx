@@ -6,7 +6,7 @@ import { JobActions } from "@/components/features/jobs/job-actions";
 import { StatusBadge } from "@/components/ui/badge";
 import { Panel } from "@/components/ui/panel";
 import { decideJobAction } from "@/lib/jobs/detail";
-import { ADZUNA_CREDIT_URL } from "@/lib/jobs/feed";
+import { sourceCredit } from "@/lib/jobs/feed";
 import { humanize } from "@/lib/utils";
 import { requireUser } from "@/server/services/auth";
 import { getJobDetail } from "@/server/services/jobs";
@@ -59,16 +59,19 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
           {job.match?.state === "hidden" ? (
             <span className="text-body-sm text-fg-muted">Hidden from your feed</span>
           ) : null}
-          {job.source === "adzuna" ? (
-            <a
-              href={ADZUNA_CREDIT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-body-sm text-fg-muted underline underline-offset-4"
-            >
-              Jobs by Adzuna
-            </a>
-          ) : null}
+          {(() => {
+            const credit = sourceCredit(job.source);
+            return credit ? (
+              <a
+                href={credit.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-body-sm text-fg-muted underline underline-offset-4"
+              >
+                {credit.label}
+              </a>
+            ) : null;
+          })()}
         </div>
       </div>
 

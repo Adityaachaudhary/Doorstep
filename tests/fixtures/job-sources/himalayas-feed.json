@@ -1,0 +1,59 @@
+{
+  "comments": "",
+  "updatedAt": 1797347574,
+  "offset": 0,
+  "limit": 2,
+  "totalCount": 123745,
+  "nextCursor": "MjAyNi0xMi0xNVQxNToxMTowOS43NzA4NTVafDI2NDUwOTg",
+  "jobs": [
+    {
+      "title": "Jira/Project Admin",
+      "excerpt": "Job Family: Technology Consulting Travel Required: Up to 10% Clearance Required: Ability to Obtain Public Trust What You Will Do: • Administer and mai",
+      "companyName": "Guidehouse",
+      "companySlug": "guidehouse",
+      "companyLogo": "https://cdn-images.himalayas.app/ks5m3qmjuhimg4pvxi9rfgdnavoh",
+      "employmentType": "Full Time",
+      "minSalary": 74000,
+      "maxSalary": 124000,
+      "salaryPeriod": "annual",
+      "seniority": ["Entry-level"],
+      "currency": "USD",
+      "locationRestrictions": ["United States"],
+      "timezoneRestrictions": [-10, -9, -8, -7, -6, -5, 14],
+      "categories": ["JIRA-Administrator", "Project-Administrator", "Technical-Project-Administrator"],
+      "parentCategories": [],
+      "description": "Job Family:Technology ConsultingTravel Required:Up to 10%Clearance Required:Ability to Obtain Public TrustWhat You Will Do:\nAdminister and maintain the CMS Jira environment supporting ClaimsCore production implementation, including project structures, issue types, fields, workflows, statuses, filter",
+      "pubDate": 1797347574,
+      "expiryDate": 1802531574,
+      "applicationLink": "https://himalayas.app/companies/guidehouse/jobs/jira-project-admin?utm_source=api",
+      "guid": "https://himalayas.app/companies/guidehouse/jobs/jira-project-admin"
+    },
+    {
+      "title": "Especialista em Departamento Pessoal (DP)",
+      "excerpt": "Sobre a Empresa Somos a Auren Growth, consultoria executiva boutique de estratégia, marketing e crescimento de negócios, que atua como business partne",
+      "companyName": "Aurengrowth",
+      "companySlug": "aurengrowth",
+      "companyLogo": "",
+      "employmentType": "Contractor",
+      "minSalary": null,
+      "maxSalary": null,
+      "salaryPeriod": "annual",
+      "seniority": ["Mid-level"],
+      "currency": null,
+      "locationRestrictions": ["Brazil"],
+      "timezoneRestrictions": [-5, -4, -3, -2],
+      "categories": [
+        "Departamento-Pessoal",
+        "Analista-De-Recursos-Humanos",
+        "Analista-De-Folha-De-Pagamento",
+        "Analista-De-Departamento-Pessoal"
+      ],
+      "parentCategories": [],
+      "description": "Sobre a EmpresaSomos a Auren Growth, consultoria executiva boutique de estratégia, marketing e crescimento de negócios, que atua como business partner de organizações que buscam ampliar sua competitividade, potencializar investimentos e construir resultados sustentáveis.Conectamos estratégia de negó",
+      "pubDate": 1797347469,
+      "expiryDate": 1802531468,
+      "applicationLink": "https://himalayas.app/companies/aurengrowth/jobs/especialista-em-departamento-pessoal-dp?utm_source=api",
+      "guid": "https://himalayas.app/companies/aurengrowth/jobs/especialista-em-departamento-pessoal-dp"
+    }
+  ]
+}

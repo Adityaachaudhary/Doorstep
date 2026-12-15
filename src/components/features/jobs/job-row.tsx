@@ -6,7 +6,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
-import { ADZUNA_CREDIT_URL } from "@/lib/jobs/feed";
+import { sourceCredit } from "@/lib/jobs/feed";
 import { humanize } from "@/lib/utils";
 import { setMatchStateAction } from "@/server/actions/jobs";
 import type { FeedItem } from "@/server/services/jobs";
@@ -61,16 +61,19 @@ export function JobRow({
               Posted {formatDistanceToNowStrict(new Date(item.posted_at), { addSuffix: true })}
             </span>
           ) : null}
-          {item.source === "adzuna" ? (
-            <a
-              href={ADZUNA_CREDIT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-caption text-fg-muted underline underline-offset-4"
-            >
-              Jobs by Adzuna
-            </a>
-          ) : null}
+          {(() => {
+            const credit = sourceCredit(item.source);
+            return credit ? (
+              <a
+                href={credit.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-caption text-fg-muted underline underline-offset-4"
+              >
+                {credit.label}
+              </a>
+            ) : null;
+          })()}
         </div>
       </div>
       <div className="flex shrink-0 gap-2">

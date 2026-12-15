@@ -1,0 +1,70 @@
+[
+  {
+    "id": 148186,
+    "title": "Business Development Executive",
+    "description": "Business Development ExecutiveSales - India | Kerala, Bengaluru | Remote | 4-7 yearsAbout the companyKeka is a modern people platform for growing enterprises. HR, payroll and talent live in one core system, so teams spend less time on admin and more time on their people. More than 12,500 companies t",
+    "departmentIdentifier": "24f9683f-0e4b-435e-9eb0-c5a3f654801b",
+    "departmentName": "Sales - India",
+    "excerpt": "Business Development ExecutiveSales - India | Kerala, Bengaluru | Remote | 4-7 yearsAbout the companyKeka is a modern pe",
+    "jobLocations": [
+      {
+        "id": 64,
+        "name": "Hyderabad",
+        "city": "Hyderabad",
+        "state": "TG",
+        "countryCode": "IN",
+        "countryName": "India"
+      },
+      {
+        "id": 70,
+        "name": "Bengaluru",
+        "city": "Bengaluru",
+        "state": "KA",
+        "countryCode": "IN",
+        "countryName": "India"
+      }
+    ],
+    "jobType": 2,
+    "experience": "4-7",
+    "jobNumber": "KEKA/1485",
+    "salaryRange": {
+      "currency": "INR",
+      "salaryPeriod": 0,
+      "cultureInfo": "en-IN"
+    },
+    "salaryRangeFormat": "",
+    "publishedOn": "2026-12-11T10:18:41.567Z",
+    "publishedSinceDays": 4,
+    "skillNames": []
+  },
+  {
+    "id": 148175,
+    "title": "Senior Customer Success Manager",
+    "description": "About the companyKeka is a modern people platform for growing enterprises. HR, payroll and talent live in one core system, so teams spend less time on admin and more time on their people. More than 12,500 companies trust Keka, from fast-growing small businesses to large enterprises and global compan",
+    "departmentIdentifier": "6824a012-29bf-445d-8a79-044886a04c09",
+    "departmentName": "Customer Experience",
+    "excerpt": "About the companyKeka is a modern people platform for growing enterprises. HR, payroll and talent live in one core syste",
+    "jobLocations": [
+      {
+        "id": 37837,
+        "name": "Manila",
+        "city": "Manila",
+        "state": "BUL",
+        "countryCode": "RP",
+        "countryName": "Philippines"
+      }
+    ],
+    "jobType": 2,
+    "experience": "2-4",
+    "jobNumber": "KEKA/1484",
+    "salaryRange": {
+      "currency": "INR",
+      "salaryPeriod": 0,
+      "cultureInfo": "en-IN"
+    },
+    "salaryRangeFormat": "",
+    "publishedOn": "2026-11-24T05:14:19.903Z",
+    "publishedSinceDays": 21,
+    "skillNames": []
+  }
+]

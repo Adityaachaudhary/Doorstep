@@ -286,6 +286,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Depends on: T29. Gate: per-source founder approval recorded in `Memory.md`.
 - Follow: `rules.md` section 17
 - Deliverables: one adapter per approved source with fixtures and parsing tests; removal switch; metrics on block rate. LinkedIn jobs last and only with explicit approval, or replace with a licensed data provider.
+- Candidates (D-060, robots.txt checked 2026-12-15): YC Work at a Startup, Instahyre, Wellfound (Cloudflare challenge: likely blocked; a licensed data provider may be the way). Not candidates: LinkedIn, Naukri, Indeed, Internshala, Cutshort, Jack & Jill.
 - Acceptance: public pages only; stops when blocked; product works fully without these adapters.
 - Out of scope: any login-based collection.
 
@@ -307,6 +308,34 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Follow: `Architecture.md` section 12, `ImplementationPlan.md` section 6
 - Deliverables: hosting decision recorded; production Supabase, domain, environment variables, Stripe live mode, Google OAuth production settings and verification status, Cron schedules enabled, backups, legal pages reviewed, launch checklist signed off.
 - Acceptance: all items in `ImplementationPlan.md` Section 6 are met; a real end-to-end run on production passes.
+
+## Phase 11: More jobs and startup outreach (D-058, D-059, D-060)
+
+### [x] T34. More job sources for India and abroad (M)
+- Depends on: T13
+- Follow: `Memory.md` D-060 and section 8 "Job source terms read 2026-12-15", `rules.md` section 7
+- Deliverables: adapters for Ashby, Workable, SmartRecruiters and Keka public boards, Himalayas and Remote OK APIs, Hacker News "Who is hiring?"; Adzuna across several countries; source credits in the feed and job detail; fixtures and tests; Edge copies.
+- Acceptance: each source runs one page per sync call and isolates failures; credits shown where terms require them; no new dependency; tests, tsc and lint pass.
+
+### [ ] T35. Company registry and automatic ATS detection (L)
+- Depends on: T34
+- Deliverables: migration for a `company_boards` table (company, domain, country, ATS kind, board token, Keka portal, status, last checked) with RLS (service role only); a detector that, given a domain or company name, tries the Greenhouse, Lever, Ashby, Workable, SmartRecruiters and Keka endpoints and records the one that answers; crawl sources read their boards from the table instead of `config/job-boards.ts` (the file seeds it); discovery feeds that add companies: employers seen in Adzuna, Himalayas, Remote OK and HN results, and the YC company directory (yc-oss `companies/all.json`, hiring companies only).
+- Acceptance: a new company found by any source gets a direct ATS feed within one day when it has one; a board that stops answering is paused, not deleted; migration tests pass.
+
+### [ ] T36. Real email finder: Hunter (M)
+- Depends on: T15
+- Deliverables: `HunterEmailFinder` behind the `EmailFinder` interface (Domain Search with role hints such as founder, CEO, CTO, engineering, talent; Email Verifier for the chosen address), `EMAIL_FINDER_PROVIDER=hunter`, credit use logged as counts; tests with recorded responses.
+- Acceptance: only verified addresses on the company's domain are stored (D-038 rules unchanged); the daily cap and per-company cache hold; works on Hunter Free.
+
+### [ ] T37. Company leads: outreach without a posted job (L)
+- Depends on: T35, T36. Decision: D-058
+- Deliverables: migration for `company_leads` (company, signal kind, signal date, signal summary, source link, founders) and lead matches per user; outreach emails reference either a job or a lead; the draft prompt uses the signal ("raised a Series A last week"); leads under the Outreach tab with a "No job posted" badge; scoring of leads against the user's profile (industry, stage, location, skills in the company description).
+- Acceptance: a user can draft, approve and send an email for a lead exactly as for a job; opt-out, caps and approval rules unchanged; no lead is shown without a dated, linked signal.
+
+### [ ] T38. Signal feeds for leads (M per feed)
+- Depends on: T37
+- Deliverables: YC directory (hiring companies, batch as the signal, founder names), HN "Who is hiring?" posts written by founders, Indian startup funding news (daily roundups; read each site's terms first and record them in `Memory.md`), Product Hunt launches through its API.
+- Acceptance: each feed records its terms; signals older than 60 days are not shown; the same company from two feeds is one lead.
 
 ---
 

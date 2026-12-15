@@ -86,6 +86,68 @@ export function inferJobType(text: string): JobType | undefined {
   return undefined;
 }
 
+const COUNTRY_CODES: Record<string, string> = {
+  india: "IN",
+  "united states": "US",
+  "united states of america": "US",
+  usa: "US",
+  us: "US",
+  "united kingdom": "GB",
+  uk: "GB",
+  "great britain": "GB",
+  england: "GB",
+  canada: "CA",
+  germany: "DE",
+  france: "FR",
+  netherlands: "NL",
+  ireland: "IE",
+  spain: "ES",
+  italy: "IT",
+  poland: "PL",
+  portugal: "PT",
+  sweden: "SE",
+  switzerland: "CH",
+  austria: "AT",
+  belgium: "BE",
+  denmark: "DK",
+  norway: "NO",
+  finland: "FI",
+  singapore: "SG",
+  "united arab emirates": "AE",
+  uae: "AE",
+  "saudi arabia": "SA",
+  australia: "AU",
+  "new zealand": "NZ",
+  japan: "JP",
+  brazil: "BR",
+  mexico: "MX",
+  "south africa": "ZA",
+};
+
+/**
+ * ISO 3166-1 alpha-2 code for a country name or code as job boards write it ("India", "USA", "in").
+ * Returns undefined for names it does not know, so a wrong country is never stored.
+ */
+export function countryCode(value: string | null | undefined): string | undefined {
+  const v = value?.trim().toLowerCase();
+  if (!v) return undefined;
+  if (COUNTRY_CODES[v]) return COUNTRY_CODES[v];
+  if (/^[a-z]{2}$/.test(v)) return v.toUpperCase();
+  return undefined;
+}
+
+/** The registrable host of an https link ("https://www.acme.io/jobs" gives "acme.io"), for contact lookups. */
+export function domainOf(url: string | null | undefined): string | undefined {
+  if (!url) return undefined;
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return undefined;
+    return u.hostname.toLowerCase().replace(/^www\./, "") || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Best-effort from the title first, then description. Returns undefined when unclear. */
 export function inferExperienceLevel(title: string, description = ""): ExperienceLevel | undefined {
   const t = title.toLowerCase();

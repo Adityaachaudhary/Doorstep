@@ -1,10 +1,24 @@
 // GENERATED from src/lib/jobs-sources/catalog.ts by scripts/build-edge-shared.mjs. Do not edit: change the source and rerun.
-import { GREENHOUSE_BOARDS, LEVER_BOARDS } from "./job-boards.ts";
-import { createAdzunaSource } from "./adzuna.ts";
+import {
+  ASHBY_BOARDS,
+  GREENHOUSE_BOARDS,
+  KEKA_BOARDS,
+  LEVER_BOARDS,
+  SMARTRECRUITERS_BOARDS,
+  WORKABLE_BOARDS,
+} from "./job-boards.ts";
+import { createAdzunaSource, parseCountries } from "./adzuna.ts";
+import { createAshbySource } from "./ashby.ts";
 import { createGreenhouseSource } from "./greenhouse.ts";
+import { createHackerNewsSource } from "./hackernews.ts";
+import { createHimalayasSource } from "./himalayas.ts";
 import type { SourceHttpOptions } from "./http.ts";
+import { createKekaSource } from "./keka.ts";
 import { createLeverSource } from "./lever.ts";
 import { mockJobSource } from "./mock.ts";
+import { createRemoteOkSource } from "./remoteok.ts";
+import { createSmartRecruitersSource } from "./smartrecruiters.ts";
+import { createWorkableSource } from "./workable.ts";
 import type { JobSource } from "./types.ts";
 
 /**
@@ -14,7 +28,19 @@ import type { JobSource } from "./types.ts";
  * adapters live in worker/ and are gated separately (docs/rules.md section 17); none exists.
  */
 
-export const SOURCE_IDS = ["greenhouse", "lever", "adzuna", "mock"] as const;
+export const SOURCE_IDS = [
+  "greenhouse",
+  "lever",
+  "ashby",
+  "workable",
+  "smartrecruiters",
+  "keka",
+  "himalayas",
+  "remoteok",
+  "hackernews",
+  "adzuna",
+  "mock",
+] as const;
 
 export interface SourceSettings {
   JOB_SOURCES_ENABLED: string;
@@ -52,13 +78,34 @@ export function buildSourceList(
       case "lever":
         sources.push(createLeverSource({ boards: LEVER_BOARDS, http }));
         break;
+      case "ashby":
+        sources.push(createAshbySource({ boards: ASHBY_BOARDS, http }));
+        break;
+      case "workable":
+        sources.push(createWorkableSource({ boards: WORKABLE_BOARDS, http }));
+        break;
+      case "smartrecruiters":
+        sources.push(createSmartRecruitersSource({ boards: SMARTRECRUITERS_BOARDS, http }));
+        break;
+      case "keka":
+        sources.push(createKekaSource({ boards: KEKA_BOARDS, http }));
+        break;
+      case "himalayas":
+        sources.push(createHimalayasSource({ http }));
+        break;
+      case "remoteok":
+        sources.push(createRemoteOkSource({ http }));
+        break;
+      case "hackernews":
+        sources.push(createHackerNewsSource({ http }));
+        break;
       case "adzuna":
         if (settings.ADZUNA_APP_ID && settings.ADZUNA_APP_KEY) {
           sources.push(
             createAdzunaSource({
               appId: settings.ADZUNA_APP_ID,
               appKey: settings.ADZUNA_APP_KEY,
-              country: settings.ADZUNA_COUNTRY,
+              countries: parseCountries(settings.ADZUNA_COUNTRY),
               http,
             }),
           );
