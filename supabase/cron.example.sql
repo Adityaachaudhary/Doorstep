@@ -26,5 +26,15 @@ select cron.schedule('prepare-application', '* * * * *',   $$select public.invok
 select cron.schedule('send-outreach',       '*/5 * * * *', $$select public.invoke_edge_function('send-outreach')$$);
 -- sync-jobs reads one board per source per call (T13); a full sweep takes about 10 calls and repeats every 3 hours.
 select cron.schedule('sync-jobs',           '*/10 * * * *', $$select public.invoke_edge_function('sync-jobs')$$);
+-- refresh-company-boards (T35) finds public ATS boards for new companies and re-checks known ones.
+select cron.schedule('refresh-company-boards', '*/5 * * * *', $$select public.invoke_edge_function('refresh-company-boards')$$);
+-- Once a day it also imports YC companies that are hiring (pg_net sends the task in the body).
+select cron.schedule('import-yc-companies', '17 3 * * *', $$
+  select net.http_post(
+    url := (select decrypted_secret from vault.decrypted_secrets where name = 'project_url') || '/functions/v1/refresh-company-boards',
+    headers := jsonb_build_object('content-type', 'application/json',
+                                  'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret')),
+    body := '{"task":"import-yc"}'::jsonb)
+$$);
 -- ops-alerts (T32) posts failed background work to ALERT_WEBHOOK_URL.
 select cron.schedule('ops-alerts',          '*/15 * * * *', $$select public.invoke_edge_function('ops-alerts')$$);

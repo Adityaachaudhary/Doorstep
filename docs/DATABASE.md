@@ -211,6 +211,27 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | claimed_at | timestamptz null | lock held by a running call; older than `lockMinutes` counts as dead |
 | updated_at | timestamptz | |
 
+**company_boards** (company job boards the crawl sources read; service role only, migration 0025, T35)
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| ats | text | greenhouse, lever, ashby, workable, smartrecruiters or keka; unique with `token` |
+| token | text | board name in the ATS URL (Keka: tenant subdomain) |
+| portal | text null | Keka careers portal id (UUID) |
+| region | text null | Lever `eu` instance |
+| company_name, domain, country | text | domain lower case; country ISO alpha-2 |
+| origin | text | `seed` (from `config/job-boards.ts`), `detected` or `manual` |
+| status | text | `active` or `paused` (after `pauseAfterFailures` failed or empty checks; never deleted) |
+| failures, job_count, last_checked_at | int, int, timestamptz | health of the last checks |
+
+**company_candidates** (companies to check for a public ATS board; service role only, migration 0025, T35)
+| Column | Type | Notes |
+|---|---|---|
+| domain | text PK | lower case; platform hosts (LinkedIn, ATS hosts, code and social sites) are never added |
+| name, origin, country | text | origin `yc` or `job:<source>` |
+| status | text | pending, checking (claimed), found, none, error; none and error are retried after `retryDays`, at most `maxAttempts` times |
+| attempts, checked_at | int, timestamptz | |
+
 **contact_lookup_usage** (global daily count of email-finder lookups; service role only, migration 0016)
 | Column | Type | Notes |
 |---|---|---|
@@ -391,7 +412,7 @@ RLS is enabled on every table. Default deny. There is no admin policy anywhere.
 | contacts | only rows referenced by the user's own outreach messages or by jobs in the user's matches | service role | service role | service role |
 | job_matches | own | service role | own (`state` only) | own |
 | job_search_runs | own | own, through a function that checks plan limits | service role | none |
-| job_sync_runs, job_sync_state, job_query_cache, contact_lookup_usage | none (service role only) | service role | service role | none |
+| job_sync_runs, job_sync_state, job_query_cache, contact_lookup_usage, company_boards, company_candidates | none (service role only) | service role | service role | none |
 | direct_applications | own | own (through a function that checks plan limits and creates status `preparing`) | own: edit content while `ready_for_review`, approve, mark applied, cancel (through functions that validate transitions) | own while not `applied` |
 | outreach_messages | own | own (through a function; initial drafts are created by service code) | own, only while status is `draft` or `approved`, and only subject, body and allowed status transitions via a function | own, only `draft` |
 | gmail_connections | own row, excluding `refresh_token_encrypted` (use a view or column privileges) | service role | service role | own (through a service function) |
@@ -450,6 +471,7 @@ All functions below (except the two triggers) are executable by the **service ro
 - Contact lookup (migration 0016, service role only): `claim_contact_lookups(batch, daily_cap, retry_minutes)` claims companies of matched active jobs whose lookup is pending (or failed more than `retry_minutes` ago), never more than is left of today's cap, counts them in `contact_lookup_usage` and returns up to 5 matched job titles per company as role hints; `save_company_lookup(company_id, contacts jsonb)` stores the cleaned contacts (never an address on `suppression_list`; a contact no longer returned is kept but set to `unknown`), sets the company `found` (a valid contact) or `not_found` and routes its jobs through `finalize_company_lookup`; `apply_known_routes()` routes pending jobs of companies already looked up and sends jobs without a company domain to `direct_apply` at once.
 - `expire_pending_routes(max_hours)` (counts from the job's first match since migration 0016, because the sync refreshes `fetched_at`), `refresh_stale_lookups(ttl_days)`, `recover_stuck_work(search_minutes, prepare_minutes)`: housekeeping called by the Cron functions. Messages stuck in `sending` are never retried automatically.
 - Global sync (migration 0014, service role only): `claim_sync_source(source, interval_minutes, lock_minutes)` locks a source and starts a sweep when due; `upsert_jobs(jobs jsonb)` inserts or refreshes jobs by (`source`, `source_job_id`) then `dedupe_hash` (an employer-board copy takes over an aggregator copy, never the reverse), links companies by domain, skips bad rows and returns counts; `record_sync_page(...)` adds a page to the run, retires missing jobs of a fully read board, moves the cursor and releases the lock; `expire_stale_jobs(days)` retires jobs no source returned for `days`.
+- Company registry (migration 0025, T35, service role only): `list_company_boards()` (active boards in a stable order for the sync), `add_company_candidates(jsonb)`, `collect_employer_candidates(limit)` (employers of active Adzuna, Himalayas, Remote OK and HN jobs), `claim_company_candidates(batch, retry_days, max_attempts)`, `record_candidate_result(domain, status, board)`, `claim_boards_to_check(batch, days)` (Keka left out), `record_board_check(id, ok, job_count, pause_after)`; `is_platform_domain(domain)` keeps job boards and ATS hosts out of the queue.
 - Alerts (migration 0024, service role only): `ops_alert_summary(sync_stuck_minutes default 360)` returns `{window_start, window_end, rows: [{kind, code, count}]}` for failures since `ops_alert_state.last_checked_at` (at most one day back): sync runs that finished with errors (code = source) or stayed open past the limit (`stuck`, counted once); failed search runs (`error_code`); contact lookups in error; failed preparations (`failure_reason`); failed emails (`error_code`, except the expected `recipient_blocked`, `gmail_not_connected`, `plan_no_sending`, `monthly_limit`); and, when pg_net is readable, Cron calls answered with HTTP 400 or more or no answer (kind `cron`). No ids or text. `ops_alert_mark_checked(until)` moves the window forward, never backwards or past now.
 - `seed_dev_matches(user_id)`: development helper defined in `supabase/seed.sql` only.
 

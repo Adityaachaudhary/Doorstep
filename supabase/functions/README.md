@@ -33,3 +33,8 @@ then reports failures to Sentry as error type and event name only (`_shared/repo
 `ops-alerts` (T32) is built: secrets `CRON_SECRET`, `ALERT_WEBHOOK_URL` (an https Slack or Discord incoming webhook;
 without it the function returns `disabled` and keeps the window), optional `SENTRY_DSN`; deploy with
 `--no-verify-jwt` and schedule every 15 minutes. Needs migration 0024.
+
+`refresh-company-boards` (T35) is built: secrets `CRON_SECRET`, `APP_URL`, optional `SENTRY_DSN`; deploy with
+`--no-verify-jwt`. Schedule it every 5 minutes, plus once a day with the body `{"task":"import-yc"}` (see
+`supabase/cron.example.sql`). Needs migration 0025; redeploy `sync-jobs` too, which now reads its company boards
+from the registry and falls back to `src/config/job-boards.ts` when it cannot.

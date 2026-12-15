@@ -208,6 +208,22 @@ export const JOB_SOURCES = {
 } as const;
 
 /**
+ * Company registry (task T35). `refresh-company-boards` runs every 5 minutes: it checks a few candidate
+ * companies for a public ATS board and re-checks a few known boards. Each candidate costs at most
+ * `maxProbesPerCandidate` GET requests.
+ */
+export const COMPANY_BOARDS = {
+  candidatesPerCall: 5,
+  maxProbesPerCandidate: 12,
+  employerCandidatesPerCall: 200,
+  boardsCheckedPerCall: 10,
+  recheckDays: 7,
+  pauseAfterFailures: 3,
+  retryDays: 30,
+  maxAttempts: 3,
+} as const;
+
+/**
  * Scheduled global job sync (task T13, Architecture.md 5.3). Cron calls `sync-jobs` every 10 minutes; each
  * call reads one page (one company board) per crawl source, so a call stays far inside the Edge Function
  * CPU limit. A full pass over every board is a "sweep"; a new sweep starts once the last one is this old.

@@ -317,7 +317,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Deliverables: adapters for Ashby, Workable, SmartRecruiters and Keka public boards, Himalayas and Remote OK APIs, Hacker News "Who is hiring?"; Adzuna across several countries; source credits in the feed and job detail; fixtures and tests; Edge copies.
 - Acceptance: each source runs one page per sync call and isolates failures; credits shown where terms require them; no new dependency; tests, tsc and lint pass.
 
-### [ ] T35. Company registry and automatic ATS detection (L)
+### [x] T35. Company registry and automatic ATS detection (L)
 - Depends on: T34
 - Deliverables: migration for a `company_boards` table (company, domain, country, ATS kind, board token, Keka portal, status, last checked) with RLS (service role only); a detector that, given a domain or company name, tries the Greenhouse, Lever, Ashby, Workable, SmartRecruiters and Keka endpoints and records the one that answers; crawl sources read their boards from the table instead of `config/job-boards.ts` (the file seeds it); discovery feeds that add companies: employers seen in Adzuna, Himalayas, Remote OK and HN results, and the YC company directory (yc-oss `companies/all.json`, hiring companies only).
 - Acceptance: a new company found by any source gets a direct ATS feed within one day when it has one; a board that stops answering is paused, not deleted; migration tests pass.

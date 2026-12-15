@@ -1,5 +1,6 @@
 // GENERATED from src/lib/jobs-sources/catalog.ts by scripts/build-edge-shared.mjs. Do not edit: change the source and rerun.
 import {
+  type JobBoard,
   ASHBY_BOARDS,
   GREENHOUSE_BOARDS,
   KEKA_BOARDS,
@@ -54,6 +55,12 @@ export interface CatalogOptions {
   warn?: (event: "jobs.source.unknown" | "jobs.source.not_configured", id: string) => void;
   /** The fixture source writes fake jobs; the shared database's sync never allows it. */
   allowMock?: boolean;
+  /**
+   * Board lists per ATS from the company registry (`list_company_boards()`, task T35). An ATS missing
+   * here falls back to its list in `config/job-boards.ts`, so the sync keeps working before migration
+   * 0025 is applied or when the registry cannot be read.
+   */
+  boards?: Partial<Record<string, JobBoard[]>>;
 }
 
 export function parseSourceList(value: string): string[] {
@@ -69,26 +76,32 @@ export function buildSourceList(
   opts: CatalogOptions = {},
 ): JobSource[] {
   const warn = opts.warn ?? (() => {});
+  const boardsFor = (ats: string, fallback: JobBoard[]) => {
+    const fromRegistry = opts.boards?.[ats];
+    return fromRegistry && fromRegistry.length > 0 ? fromRegistry : fallback;
+  };
   const sources: JobSource[] = [];
   for (const id of new Set(parseSourceList(settings.JOB_SOURCES_ENABLED))) {
     switch (id) {
       case "greenhouse":
-        sources.push(createGreenhouseSource({ boards: GREENHOUSE_BOARDS, http }));
+        sources.push(createGreenhouseSource({ boards: boardsFor("greenhouse", GREENHOUSE_BOARDS), http }));
         break;
       case "lever":
-        sources.push(createLeverSource({ boards: LEVER_BOARDS, http }));
+        sources.push(createLeverSource({ boards: boardsFor("lever", LEVER_BOARDS), http }));
         break;
       case "ashby":
-        sources.push(createAshbySource({ boards: ASHBY_BOARDS, http }));
+        sources.push(createAshbySource({ boards: boardsFor("ashby", ASHBY_BOARDS), http }));
         break;
       case "workable":
-        sources.push(createWorkableSource({ boards: WORKABLE_BOARDS, http }));
+        sources.push(createWorkableSource({ boards: boardsFor("workable", WORKABLE_BOARDS), http }));
         break;
       case "smartrecruiters":
-        sources.push(createSmartRecruitersSource({ boards: SMARTRECRUITERS_BOARDS, http }));
+        sources.push(
+          createSmartRecruitersSource({ boards: boardsFor("smartrecruiters", SMARTRECRUITERS_BOARDS), http }),
+        );
         break;
       case "keka":
-        sources.push(createKekaSource({ boards: KEKA_BOARDS, http }));
+        sources.push(createKekaSource({ boards: boardsFor("keka", KEKA_BOARDS), http }));
         break;
       case "himalayas":
         sources.push(createHimalayasSource({ http }));

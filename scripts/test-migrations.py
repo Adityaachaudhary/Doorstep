@@ -1520,6 +1520,110 @@ def main():
     check("nothing is reported twice after mark_checked", cur.fetchone()[0]["rows"] == [])
     as_role("postgres")
 
+    # --- T35: company registry and ATS detection (migration 0025)
+    as_role("postgres")
+    for table in ("company_boards", "company_candidates"):
+        cur.execute(f"select relrowsecurity from pg_class where oid = 'public.{table}'::regclass")
+        check(f"{table} has RLS", cur.fetchone()[0] is True)
+    cur.execute("select count(*) from public.company_boards where origin = 'seed'")
+    check("registry is seeded with the config boards", cur.fetchone()[0] == 22)
+    for role in ("anon", "authenticated"):
+        as_role(role, u1 if role == "authenticated" else None)
+        check(f"{role} cannot read company_boards", expect_error("select * from public.company_boards"))
+        check(f"{role} cannot read company_candidates", expect_error("select * from public.company_candidates"))
+        check(f"{role} cannot list boards", expect_error("select * from public.list_company_boards()"))
+        check(f"{role} cannot add candidates", expect_error("select public.add_company_candidates('[]'::jsonb)"))
+        check(f"{role} cannot claim candidates", expect_error("select * from public.claim_company_candidates(5, 30, 3)"))
+        check(f"{role} cannot record a board check",
+              expect_error("select public.record_board_check(gen_random_uuid(), true, 1, 3)"))
+    as_role("service_role")
+
+    cur.execute("select ats, token from public.list_company_boards()")
+    listed = cur.fetchall()
+    check("list_company_boards returns every active board", len(listed) == 22)
+    check("list_company_boards is ordered by ATS", [a for a, _ in listed] == sorted(a for a, _ in listed))
+    check("bad ATS names are refused",
+          expect_error("insert into public.company_boards (ats, token, company_name) values ('naukri', 'x', 'X')"))
+    check("bad Keka portal ids are refused",
+          expect_error("insert into public.company_boards (ats, token, company_name, portal) values ('keka', 'y', 'Y', '../x')"))
+
+    rows = [
+        {"domain": "Razorpay.com", "name": "Razorpay", "origin": "yc", "country": "IN"},
+        {"domain": "razorpay.com", "name": "Razorpay again", "origin": "yc"},
+        {"domain": "linkedin.com", "name": "LinkedIn", "origin": "yc"},
+        {"domain": "jobs.lever.co", "name": "Lever", "origin": "yc"},
+        {"domain": "sarvam.ai", "name": "Sarvam", "origin": "yc"},
+        {"domain": "not a domain", "name": "Bad", "origin": "yc"},
+        {"domain": "dripcapital.com", "name": "Drip Capital", "origin": "yc", "country": "india"},
+    ]
+    cur.execute("select public.add_company_candidates(%s::jsonb)", (json.dumps(rows),))
+    check("add_company_candidates adds new company domains only", cur.fetchone()[0] == 2)
+    cur.execute("select domain, country from public.company_candidates order by domain")
+    cands = cur.fetchall()
+    check("candidate domains are lower case and platforms or known boards are skipped",
+          [d for d, _ in cands] == ["dripcapital.com", "razorpay.com"])
+    check("a malformed country code is dropped", dict(cands)["dripcapital.com"] is None)
+    cur.execute("select public.add_company_candidates(%s::jsonb)", (json.dumps(rows),))
+    check("adding the same candidates again adds nothing", cur.fetchone()[0] == 0)
+
+    cur.execute("reset role")
+    cur.execute("insert into public.companies (name, domain) values ('Kagi', 'kagi.example2.com') returning id")
+    kagi = cur.fetchone()[0]
+    cur.execute("insert into public.companies (name, domain) values ('Groww', 'groww.in') on conflict (domain) do update set name = excluded.name returning id")
+    groww = cur.fetchone()[0]
+    for cid, src, n in ((kagi, "remoteok", "1"), (groww, "adzuna", "2"), (kagi, "greenhouse", "3")):
+        cur.execute("""insert into public.jobs (source, source_kind, source_job_id, company_id, company_name, title,
+                       description, apply_url, dedupe_hash) values (%s, 'api', %s, %s, 'C', 'Engineer', 'x',
+                       'https://x.example/j', %s)""", (src, "t35-" + n, cid, "t35-hash-" + n))
+    cur.execute("set role service_role")
+    cur.execute("select public.collect_employer_candidates(50)")
+    check("employers from aggregator jobs become candidates", cur.fetchone()[0] == 1)
+    cur.execute("select origin from public.company_candidates where domain = 'kagi.example2.com'")
+    check("an employer candidate records its source", cur.fetchone() == ("job:remoteok",))
+    cur.execute("select count(*) from public.company_candidates where domain = 'groww.in'")
+    check("an employer with a board already is not a candidate", cur.fetchone()[0] == 0)
+
+    cur.execute("select domain from public.claim_company_candidates(2, 30, 3)")
+    claimed = [r[0] for r in cur.fetchall()]
+    check("claim_company_candidates takes a batch", len(claimed) == 2)
+    cur.execute("select count(*) from public.claim_company_candidates(10, 30, 3)")
+    check("claimed candidates are not claimed twice", cur.fetchone()[0] == 1)
+    cur.execute("select public.record_candidate_result('razorpay.com', 'found', %s::jsonb)",
+                (json.dumps({"ats": "lever", "token": "razorpay", "company_name": "Razorpay", "job_count": 4}),))
+    cur.execute("select origin, domain, country, job_count, status from public.company_boards where ats = 'lever' and token = 'razorpay'")
+    check("a found board is added as detected and active",
+          cur.fetchone() == ("detected", "razorpay.com", "IN", 4, "active"))
+    cur.execute("select public.record_candidate_result('dripcapital.com', 'none', null)")
+    check("a bad result status is refused",
+          expect_error("select public.record_candidate_result('dripcapital.com', 'maybe', null)"))
+    cur.execute("reset role")
+    cur.execute("update public.company_candidates set checked_at = now() - interval '31 days' where domain = 'dripcapital.com'")
+    cur.execute("set role service_role")
+    cur.execute("select domain from public.claim_company_candidates(10, 30, 3)")
+    check("a company with no board is retried after the retry period",
+          [r[0] for r in cur.fetchall()] == ["dripcapital.com"])
+
+    cur.execute("select id, ats from public.claim_boards_to_check(100, 7)")
+    due = cur.fetchall()
+    # 22 seed boards less Keka; the board just detected was checked when it was found, so it is not due.
+    check("every seed board is due for a first check and Keka is left out",
+          len(due) == 21 and all(a != "keka" for _, a in due))
+    cur.execute("select count(*) from public.claim_boards_to_check(100, 7)")
+    check("checked boards are not due again", cur.fetchone()[0] == 0)
+    bid = next(i for i, a in due if a == "greenhouse")
+    statuses = []
+    for _ in range(3):
+        cur.execute("select public.record_board_check(%s, false, null, 3)", (bid,))
+        statuses.append(cur.fetchone()[0])
+    check("a board is paused after three failed checks", statuses == ["active", "active", "paused"])
+    cur.execute("select count(*) from public.list_company_boards()")
+    check("paused boards are not listed for the sync", cur.fetchone()[0] == 22)
+    cur.execute("select public.record_board_check(%s, true, 5, 3)", (bid,))
+    check("a paused board that answers with jobs is active again", cur.fetchone()[0] == "active")
+    cur.execute("select failures from public.company_boards where id = %s", (bid,))
+    check("failures reset after a good check", cur.fetchone()[0] == 0)
+    as_role("postgres")
+
     conn.rollback()
     server.cleanup()
     print()
