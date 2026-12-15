@@ -3,13 +3,14 @@
 // sources (with a cache of identical queries), score candidate jobs, save job_matches, notify the user.
 // The job and matching code in _shared/jobs is generated from src/ by scripts/build-edge-shared.mjs.
 import { assertCronSecret, json } from "../_shared/auth.ts";
+import { serveReported } from "../_shared/report.ts";
 import { adminClient } from "../_shared/supabase.ts";
 import { buildSourceList } from "../_shared/jobs/catalog.ts";
 import { doorstepUserAgent } from "../_shared/jobs/http.ts";
 import { runSearchBatch } from "../_shared/jobs/run-search.ts";
 import { createSupabaseSearchStore } from "../_shared/jobs/search-store.ts";
 
-Deno.serve(async (req) => {
+serveReported("run-job-search", async (req, report) => {
   const denied = assertCronSecret(req);
   if (denied) return denied;
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -48,6 +49,7 @@ Deno.serve(async (req) => {
     console.error(
       JSON.stringify({ event: "jobs.search.failed", name: error instanceof Error ? error.name : "unknown" }),
     );
+    await report.capture("jobs.search.failed", error);
     return json({ error: "search_failed" }, 500);
   }
 });

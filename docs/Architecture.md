@@ -444,7 +444,9 @@ Decide hosting before task T33 and record it in `Memory.md`.
 
 - Structured logging through `lib/logger.ts` (level, event name, request id, user id hash). No PII.
 - `job_sync_runs`, `job_search_runs` and `audit_log` record pipeline health and key actions. The founder reads them through the Supabase dashboard (no admin UI).
-- Error tracking service: TBD (for example Sentry). Add at launch.
+- Error tracking: Sentry (D-054), off until `SENTRY_DSN` (server, Edge Functions) and `NEXT_PUBLIC_SENTRY_DSN` (browser) are set. `src/instrumentation.ts` loads the SDK only with a DSN and sends unhandled request errors and every `logger.error` line; the browser SDK loads on demand (`src/lib/observability/client.ts`), so it costs visitors nothing while off. No session replay, no default PII; every event is scrubbed (`src/lib/observability/scrub.ts`: no user, IP, cookies, headers, body or query string; emails masked; console breadcrumbs dropped). Edge Functions post scrubbed events with no SDK (`src/lib/observability/envelope.ts`, `_shared/report.ts`), as error type and event name only.
+- Alerts: the `ops-alerts` Edge Function (Cron every 15 minutes) posts failed background work (job names, reason codes, counts) from `ops_alert_summary()` to `ALERT_WEBHOOK_URL` (Slack or Discord), and moves the window only after a successful post.
+- Logs: user ids are written as a short hash (`u_` + 8 hex); info lines use `console.info`.
 
 ## 14. Error handling (summary)
 

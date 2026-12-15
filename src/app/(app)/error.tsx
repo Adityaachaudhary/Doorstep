@@ -1,9 +1,21 @@
 "use client";
 
+import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { reportClientError } from "@/lib/observability/client";
 
-export default function AppError({ reset }: { error: Error; reset: () => void }) {
+export default function AppError({
+  error,
+  reset,
+}: {
+  error: Error & { digest?: string };
+  reset: () => void;
+}) {
+  React.useEffect(() => {
+    reportClientError(error);
+  }, [error]);
+
   return (
     <EmptyState
       title="This page could not load"

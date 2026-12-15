@@ -1454,6 +1454,72 @@ def main():
     cur.execute("select count(*) from public.contacts")
     check("shared contacts are kept", cur.fetchone()[0] == contacts_before)
 
+    # --- T32: alerts for failed background work (migration 0024)
+    as_role("postgres")
+    cur.execute("select relrowsecurity from pg_class where oid = 'public.ops_alert_state'::regclass")
+    check("ops_alert_state has RLS", cur.fetchone()[0] is True)
+    cur.execute("select count(*) from public.ops_alert_state")
+    check("ops_alert_state has exactly one row", cur.fetchone()[0] == 1)
+    check("ops_alert_state allows only one row",
+          expect_error("insert into public.ops_alert_state (id) values (false)"))
+    for role in ("anon", "authenticated"):
+        as_role(role, u1 if role == "authenticated" else None)
+        check(f"{role} cannot read ops_alert_state", expect_error("select * from public.ops_alert_state"))
+        check(f"{role} cannot call ops_alert_summary", expect_error("select public.ops_alert_summary()"))
+        check(f"{role} cannot call ops_alert_mark_checked",
+              expect_error("select public.ops_alert_mark_checked(now())"))
+    as_role("postgres")
+
+    cur.execute("update public.ops_alert_state set last_checked_at = now() - interval '10 minutes'")
+    cur.execute("select id from auth.users limit 1")
+    some_user = cur.fetchone()[0]
+    cur.execute("""insert into public.job_search_runs (user_id, status, trigger, error_code, started_at, finished_at)
+                   values (%s, 'failed', 'manual', 'timeout', now() - interval '3 minutes', now() - interval '1 minute'),
+                          (%s, 'failed', 'manual', 'old_failure', now() - interval '2 hours', now() - interval '1 hour')""",
+                (some_user, some_user))
+    cur.execute("""insert into public.job_sync_runs (source, started_at, finished_at, errors, error_summary)
+                   values ('greenhouse', now() - interval '5 minutes', now() - interval '2 minutes', 1, 'board x: http_500'),
+                          ('lever', now() - interval '5 minutes', now() - interval '2 minutes', 0, null),
+                          ('adzuna', now() - interval '6 hours 5 minutes', null, 0, null),
+                          ('mock', now() - interval '2 hours', null, 0, null)""")
+    cur.execute("select id from public.outreach_messages order by id limit 2")
+    two = [r[0] for r in cur.fetchall()]
+    cur.execute("update public.outreach_messages set status = 'failed', error_code = 'gmail_auth' where id = %s", (two[0],))
+    cur.execute("update public.outreach_messages set status = 'failed', error_code = 'recipient_blocked' where id = %s", (two[1],))
+    cur.execute("update public.direct_applications set status = 'failed', failure_reason = 'ai_failed' where id = (select id from public.direct_applications limit 1)")
+    cur.execute("update public.companies set contact_lookup_status = 'error', contact_looked_up_at = now() where id = (select id from public.companies limit 1)")
+
+    cur.execute("set role service_role")
+    cur.execute("select public.ops_alert_summary()")
+    summary = cur.fetchone()[0]
+    rows = {(r["kind"], r["code"]): r["count"] for r in summary["rows"]}
+    check("summary has a window", bool(summary.get("window_start")) and bool(summary.get("window_end")))
+    check("summary counts a failed search run in the window", rows.get(("run-job-search", "timeout"), 0) >= 1)
+    check("summary leaves out failures before the window", ("run-job-search", "old_failure") not in rows)
+    check("summary counts a sync run that finished with errors, by source", rows.get(("sync-jobs", "greenhouse"), 0) >= 1)
+    check("summary leaves out a clean sync run", ("sync-jobs", "lever") not in rows)
+    check("summary reports a sync run once it crosses the stuck limit", rows.get(("sync-jobs", "stuck"), 0) == 1)
+    check("summary counts a system send failure", rows.get(("send-outreach", "gmail_auth"), 0) >= 1)
+    check("summary leaves out expected send outcomes", ("send-outreach", "recipient_blocked") not in rows)
+    check("summary counts a failed preparation", rows.get(("prepare-application", "ai_failed"), 0) >= 1)
+    check("summary counts a contact lookup error", rows.get(("lookup-contacts", "error"), 0) >= 1)
+    text = json.dumps(summary)
+    check("summary holds no ids or addresses", "@" not in text and some_user not in text and "board x" not in text)
+
+    cur.execute("select public.ops_alert_mark_checked(now() + interval '1 day')")
+    cur.execute("reset role")
+    cur.execute("select last_checked_at = now() from public.ops_alert_state")
+    check("mark_checked never moves past now", cur.fetchone()[0] is True)
+    cur.execute("set role service_role")
+    cur.execute("select public.ops_alert_mark_checked(now() - interval '1 hour')")
+    cur.execute("reset role")
+    cur.execute("select last_checked_at = now() from public.ops_alert_state")
+    check("mark_checked never moves backwards", cur.fetchone()[0] is True)
+    cur.execute("set role service_role")
+    cur.execute("select public.ops_alert_summary()")
+    check("nothing is reported twice after mark_checked", cur.fetchone()[0]["rows"] == [])
+    as_role("postgres")
+
     conn.rollback()
     server.cleanup()
     print()

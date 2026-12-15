@@ -358,6 +358,12 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | entity_id | text | |
 | meta | jsonb | no PII or secrets |
 
+**ops_alert_state** (migration 0024, service role only; RLS on, no policies)
+| Column | Type | Notes |
+|---|---|---|
+| id | boolean PK | always `true`: one row |
+| last_checked_at | timestamptz | end of the last alert window that was delivered |
+
 ## 4. Indexes (minimum)
 
 - `jobs`: GIN on `search_vector`; btree on `posted_at desc`; unique on `dedupe_hash`; unique on (`source`, `source_job_id`); btree on (`route`), (`work_mode`), (`job_type`), (`experience_level`), (`country`).
@@ -370,6 +376,7 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 - `direct_applications`: (`user_id`, `status`); unique (`user_id`, `job_id`).
 - `resumes`: partial unique on (`user_id`) where `is_primary`.
 - `linkedin_imports`: partial unique on (`user_id`) where `is_active`.
+- Migration 0024 (T32): foreign-key indexes on `ats_checks` (`job_id`), (`resume_id`); `direct_applications` (`job_id`), (`resume_id`); `job_sync_state` (`run_id`); `outreach_messages` (`parent_message_id`) where not null. Partial indexes for the alert summary: `job_search_runs` (`finished_at`) where failed; `job_sync_runs` (`finished_at`) and (`started_at`) where open; `companies` (`contact_looked_up_at`) where the lookup failed; `direct_applications` and `outreach_messages` (`updated_at`) where failed.
 
 ## 5. Row Level Security (RLS)
 
@@ -441,6 +448,7 @@ All functions below (except the two triggers) are executable by the **service ro
 - Contact lookup (migration 0016, service role only): `claim_contact_lookups(batch, daily_cap, retry_minutes)` claims companies of matched active jobs whose lookup is pending (or failed more than `retry_minutes` ago), never more than is left of today's cap, counts them in `contact_lookup_usage` and returns up to 5 matched job titles per company as role hints; `save_company_lookup(company_id, contacts jsonb)` stores the cleaned contacts (never an address on `suppression_list`; a contact no longer returned is kept but set to `unknown`), sets the company `found` (a valid contact) or `not_found` and routes its jobs through `finalize_company_lookup`; `apply_known_routes()` routes pending jobs of companies already looked up and sends jobs without a company domain to `direct_apply` at once.
 - `expire_pending_routes(max_hours)` (counts from the job's first match since migration 0016, because the sync refreshes `fetched_at`), `refresh_stale_lookups(ttl_days)`, `recover_stuck_work(search_minutes, prepare_minutes)`: housekeeping called by the Cron functions. Messages stuck in `sending` are never retried automatically.
 - Global sync (migration 0014, service role only): `claim_sync_source(source, interval_minutes, lock_minutes)` locks a source and starts a sweep when due; `upsert_jobs(jobs jsonb)` inserts or refreshes jobs by (`source`, `source_job_id`) then `dedupe_hash` (an employer-board copy takes over an aggregator copy, never the reverse), links companies by domain, skips bad rows and returns counts; `record_sync_page(...)` adds a page to the run, retires missing jobs of a fully read board, moves the cursor and releases the lock; `expire_stale_jobs(days)` retires jobs no source returned for `days`.
+- Alerts (migration 0024, service role only): `ops_alert_summary(sync_stuck_minutes default 360)` returns `{window_start, window_end, rows: [{kind, code, count}]}` for failures since `ops_alert_state.last_checked_at` (at most one day back): sync runs that finished with errors (code = source) or stayed open past the limit (`stuck`, counted once); failed search runs (`error_code`); contact lookups in error; failed preparations (`failure_reason`); failed emails (`error_code`, except the expected `recipient_blocked`, `gmail_not_connected`, `plan_no_sending`, `monthly_limit`); and, when pg_net is readable, Cron calls answered with HTTP 400 or more or no answer (kind `cron`). No ids or text. `ops_alert_mark_checked(until)` moves the window forward, never backwards or past now.
 - `seed_dev_matches(user_id)`: development helper defined in `supabase/seed.sql` only.
 
 - `job_feed(filters jsonb, after jsonb, limit)` (migration 0017): the jobs feed. Unlike the functions above it is executable by `authenticated` (not `anon`): it only reads, runs as the caller (SECURITY INVOKER, so RLS applies) and filters on `auth.uid()`. Returns `{items, next, counts}`: one page in relevance (`score desc, posted_at desc nulls last, job_id desc`) or newest order, a keyset cursor `{score, posted_at, job_id}` for the next page, and on the first page the tab counts within all filters except the category. Status `acted` lists jobs with an outreach message or application. `escape_like(text)` makes `%` and `_` in user text literal.

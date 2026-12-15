@@ -46,6 +46,7 @@ beforeEach(() => {
   const capture = (...args: unknown[]) => {
     logs.push(args.map(String).join(" "));
   };
+  vi.spyOn(console, "info").mockImplementation(capture);
   vi.spyOn(console, "warn").mockImplementation(capture);
   vi.spyOn(console, "error").mockImplementation(capture);
 });

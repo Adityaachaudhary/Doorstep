@@ -4,12 +4,13 @@
 // jobs.route: 'outreach' with a valid contact, 'direct_apply' otherwise.
 // The contacts code in _shared/jobs is generated from src/lib/contacts by scripts/build-edge-shared.mjs.
 import { assertCronSecret, json } from "../_shared/auth.ts";
+import { serveReported } from "../_shared/report.ts";
 import { adminClient } from "../_shared/supabase.ts";
 import { chooseEmailFinder } from "../_shared/jobs/contacts-catalog.ts";
 import { runContactLookups } from "../_shared/jobs/contacts-lookup.ts";
 import { createSupabaseLookupStore } from "../_shared/jobs/contacts-lookup-store.ts";
 
-Deno.serve(async (req) => {
+serveReported("lookup-contacts", async (req, report) => {
   const denied = assertCronSecret(req);
   if (denied) return denied;
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -31,6 +32,7 @@ Deno.serve(async (req) => {
         name: error instanceof Error ? error.name : "unknown",
       }),
     );
+    await report.capture("contacts.lookup.failed", error);
     return json({ error: "lookup_failed" }, 500);
   }
 });

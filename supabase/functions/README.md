@@ -26,3 +26,10 @@ the pending timeout), `EMAIL_FINDER_API_KEY` once a real provider is chosen; dep
 `prepare-application` (T18) is built: secrets `CRON_SECRET`, `GROQ_API_KEY`, `GROQ_MODEL` (without the Groq
 secrets it returns `disabled` and leaves applications in `preparing`); deploy with `--no-verify-jwt`. It prepares 2
 applications per call, so schedule it every minute.
+
+Error tracking (T32): set `SENTRY_DSN` (and optionally `SENTRY_ENVIRONMENT`) as function secrets; every function
+then reports failures to Sentry as error type and event name only (`_shared/report.ts`). Without it nothing is sent.
+
+`ops-alerts` (T32) is built: secrets `CRON_SECRET`, `ALERT_WEBHOOK_URL` (an https Slack or Discord incoming webhook;
+without it the function returns `disabled` and keeps the window), optional `SENTRY_DSN`; deploy with
+`--no-verify-jwt` and schedule every 15 minutes. Needs migration 0024.

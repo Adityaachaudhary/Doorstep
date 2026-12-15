@@ -4,6 +4,7 @@
 // sweep in job_sync_runs. One failing source never stops the others (see _shared/jobs/sync.ts).
 // The job code in _shared/jobs is generated from src/ by scripts/build-edge-shared.mjs.
 import { assertCronSecret, json } from "../_shared/auth.ts";
+import { serveReported } from "../_shared/report.ts";
 import { adminClient } from "../_shared/supabase.ts";
 import { buildSourceList } from "../_shared/jobs/catalog.ts";
 import { JOB_SYNC } from "../_shared/jobs/constants.ts";
@@ -11,7 +12,7 @@ import { doorstepUserAgent } from "../_shared/jobs/http.ts";
 import { runSync } from "../_shared/jobs/sync.ts";
 import { createSupabaseSyncStore } from "../_shared/jobs/sync-store.ts";
 
-Deno.serve(async (req) => {
+serveReported("sync-jobs", async (req, report) => {
   const denied = assertCronSecret(req);
   if (denied) return denied;
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -56,6 +57,7 @@ Deno.serve(async (req) => {
     console.error(
       JSON.stringify({ event: "jobs.sync.failed", name: error instanceof Error ? error.name : "unknown" }),
     );
+    await report.capture("jobs.sync.failed", error);
     return json({ error: "sync_failed" }, 500);
   }
 });

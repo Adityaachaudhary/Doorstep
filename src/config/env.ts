@@ -92,3 +92,36 @@ export function requireEnv<K extends keyof ServerEnv>(name: K): NonNullable<Serv
   }
   return value as NonNullable<ServerEnv[K]>;
 }
+
+/** Error tracking settings (task T32). Never throws: a bad value turns that setting off instead of the app. */
+export interface ObservabilityEnv {
+  /** Sentry DSN; reporting is off without one. */
+  dsn: string | undefined;
+  /** "production", "preview" or "development"; defaults to NODE_ENV. */
+  environment: string;
+  /** Share of requests traced for performance, 0 to 1. Default 0 (errors only). */
+  tracesSampleRate: number;
+}
+
+function sampleRate(value: string | undefined): number {
+  const rate = Number(value);
+  return Number.isFinite(rate) && rate >= 0 && rate <= 1 ? rate : 0;
+}
+
+/** Server side: SENTRY_DSN, SENTRY_ENVIRONMENT, SENTRY_TRACES_SAMPLE_RATE. */
+export function readObservabilityEnv(): ObservabilityEnv {
+  return {
+    dsn: process.env.SENTRY_DSN?.trim() || undefined,
+    environment: process.env.SENTRY_ENVIRONMENT?.trim() || process.env.NODE_ENV || "development",
+    tracesSampleRate: sampleRate(process.env.SENTRY_TRACES_SAMPLE_RATE),
+  };
+}
+
+/** Browser side. Literal references so Next.js inlines them into the client bundle. */
+export function readPublicObservabilityEnv(): ObservabilityEnv {
+  return {
+    dsn: process.env.NEXT_PUBLIC_SENTRY_DSN?.trim() || undefined,
+    environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT?.trim() || process.env.NODE_ENV || "development",
+    tracesSampleRate: sampleRate(process.env.NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE),
+  };
+}

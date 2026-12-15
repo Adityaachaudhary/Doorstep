@@ -26,3 +26,5 @@ select cron.schedule('prepare-application', '* * * * *',   $$select public.invok
 select cron.schedule('send-outreach',       '*/5 * * * *', $$select public.invoke_edge_function('send-outreach')$$);
 -- sync-jobs reads one board per source per call (T13); a full sweep takes about 10 calls and repeats every 3 hours.
 select cron.schedule('sync-jobs',           '*/10 * * * *', $$select public.invoke_edge_function('sync-jobs')$$);
+-- ops-alerts (T32) posts failed background work to ALERT_WEBHOOK_URL.
+select cron.schedule('ops-alerts',          '*/15 * * * *', $$select public.invoke_edge_function('ops-alerts')$$);

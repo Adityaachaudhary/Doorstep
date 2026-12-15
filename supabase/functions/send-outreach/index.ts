@@ -4,12 +4,13 @@
 // Gmail with the opt-out footer, and records sent or failed. An unknown outcome is never retried.
 // The shared code in _shared/jobs is generated from src/ by scripts/build-edge-shared.mjs.
 import { assertCronSecret, json } from "../_shared/auth.ts";
+import { serveReported } from "../_shared/report.ts";
 import { adminClient } from "../_shared/supabase.ts";
 import { createGmailSender } from "../_shared/jobs/gmail-send.ts";
 import { runSends } from "../_shared/jobs/outreach-send.ts";
 import { createSupabaseSendStore } from "../_shared/jobs/outreach-send-store.ts";
 
-Deno.serve(async (req) => {
+serveReported("send-outreach", async (req, report) => {
   const denied = assertCronSecret(req);
   if (denied) return denied;
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -42,6 +43,7 @@ Deno.serve(async (req) => {
         name: error instanceof Error ? error.name : "unknown",
       }),
     );
+    await report.capture("outreach.send.failed", error);
     return json({ error: "send_failed" }, 500);
   }
 });

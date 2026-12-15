@@ -4,13 +4,14 @@
 // ready_for_review (or failed, refunded). Doorstep never submits anything to an employer.
 // The shared code in _shared/jobs is generated from src/ by scripts/build-edge-shared.mjs.
 import { assertCronSecret, json } from "../_shared/auth.ts";
+import { serveReported } from "../_shared/report.ts";
 import { adminClient } from "../_shared/supabase.ts";
 import { ChatCompletionProvider } from "../_shared/jobs/chat-provider.ts";
 import { groqFetchCompletion } from "../_shared/jobs/groq-http.ts";
 import { runPreparations } from "../_shared/jobs/applications-prepare.ts";
 import { createSupabasePreparationStore } from "../_shared/jobs/applications-prepare-store.ts";
 
-Deno.serve(async (req) => {
+serveReported("prepare-application", async (req, report) => {
   const denied = assertCronSecret(req);
   if (denied) return denied;
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -34,6 +35,7 @@ Deno.serve(async (req) => {
         name: error instanceof Error ? error.name : "unknown",
       }),
     );
+    await report.capture("applications.prepare.failed", error);
     return json({ error: "prepare_failed" }, 500);
   }
 });

@@ -42,7 +42,7 @@ Status: v0.2 (2026-11-28). These rules override your defaults. If a rule conflic
 ## 3. Libraries
 
 ### Approved
-`next`, `react`, `server-only`, `typescript`, `tailwindcss`, `@supabase/ssr`, `@supabase/supabase-js`, `zod`, `react-hook-form`, `@hookform/resolvers`, `next-themes`, `lucide-react`, Radix UI primitives, `class-variance-authority`, `clsx`, `tailwind-merge`, `date-fns`, `stripe`, `groq-sdk` (or an OpenAI-compatible client pointed at Groq), `vitest`, `@playwright/test`, `eslint`, `prettier`, PDF, DOCX, ZIP and CSV extraction libraries chosen in task T09, and a PDF generation library chosen in task T18 (record both in `docs/Memory.md`).
+`next`, `react`, `server-only`, `typescript`, `tailwindcss`, `@supabase/ssr`, `@supabase/supabase-js`, `zod`, `react-hook-form`, `@hookform/resolvers`, `next-themes`, `lucide-react`, Radix UI primitives, `class-variance-authority`, `clsx`, `tailwind-merge`, `date-fns`, `stripe`, `groq-sdk` (or an OpenAI-compatible client pointed at Groq), `vitest`, `@playwright/test`, `@axe-core/playwright` (dev, T31), `@sentry/nextjs` (T32, D-054; no session replay), `eslint`, `prettier`, PDF, DOCX, ZIP and CSV extraction libraries chosen in task T09, and a PDF generation library chosen in task T18 (record both in `docs/Memory.md`).
 
 ### Ask first
 Any state-management library, any CSS-in-JS library, any component kit, any animation library, any analytics or tracking script, any new email or SMS provider, any scraping or browser-automation library (allowed only inside `worker/` and only after an approval is recorded).

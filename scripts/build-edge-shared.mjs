@@ -61,6 +61,9 @@ const FILES = {
   "src/lib/gmail/send.ts": "gmail-send.ts",
   "src/lib/outreach/send.ts": "outreach-send.ts",
   "src/lib/outreach/send-store.ts": "outreach-send-store.ts",
+  "src/lib/observability/scrub.ts": "observability-scrub.ts",
+  "src/lib/observability/envelope.ts": "observability-envelope.ts",
+  "src/lib/observability/alerts.ts": "observability-alerts.ts",
 };
 
 const ALIASES = Object.fromEntries(

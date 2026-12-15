@@ -109,7 +109,8 @@ describe("logger redaction", () => {
     expect(out.refreshToken).toBe("[redacted]");
     expect(out.body).toBe("[redacted]");
     expect(out.note).toBe("contact p***@acme.example now");
-    expect(out.userId).toBe("u1");
+    // User ids are logged as a short hash since T32 (Architecture.md 13).
+    expect(out.userId).toMatch(/^u_[0-9a-f]{8}$/);
   });
 });
 
