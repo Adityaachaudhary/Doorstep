@@ -1,7 +1,78 @@
-# Scraper worker (gated, not built)
+# Scraper worker (gated)
 
-Separate deployable for collecting public job postings from sites that have no API. DISABLED by default.
+Reads job postings from public job sites that have no API (task T29 builds the frame; T30 adds sites). It is a
+separate program from the web app and the Edge Functions (rules.md section 17). **Off by default.**
 
-Do not build or enable anything here until the founder records an approval (and legal advice) in
-`docs/Memory.md`, Section 4. Read `docs/rules.md` section 17 and `docs/Architecture.md` section 8 first.
-Tasks: T29 (foundation) and T30 (first adapters). Adapters live in `src/adapters/`, one file per source.
+## When a source runs
+
+All three must be true; otherwise the source is skipped and logged as `scraper.source_refused`:
+
+1. Its id is in `SCRAPER_SOURCES_ENABLED`.
+2. Its adapter exists in `src/adapters/` and is listed in `src/adapters/index.mts`.
+3. It has an entry in `src/approvals.mts` with legal advice noted, matching a row in `docs/Memory.md`
+   section 4 (a unit test checks the match).
+
+With `SCRAPER_SOURCES_ENABLED` empty the worker exits at once and contacts nothing, not even the database.
+
+## What it will and will not do
+
+- Public pages only. It sends no cookies, no logins, no Authorization headers. A redirect to a login page or
+  away from the site counts as a block.
+- Only `https` URLs on the hosts the adapter declares.
+- Obeys robots.txt for `DoorstepBot` (or `*`), including Crawl-delay. If robots.txt cannot be read (5xx), it
+  reads nothing from that host.
+- At least 2 seconds between requests to one host (5 by default; more if the adapter or Crawl-delay asks).
+- User agent `DoorstepBot/0.1 (job listings; +SCRAPER_CONTACT_URL)`: honest and reachable.
+- On 401, 403, 407, 451, repeated 429 or 503, a long Retry-After, a challenge page or a login wall, it stops
+  reading that site for the run. The sweep ends early with a `blocked: <reason>` error in `job_sync_runs`
+  (which `ops-alerts` reports), and the site is not read again for a day. It never rotates identities,
+  proxies or solves CAPTCHAs.
+- Keeps only `NormalizedJob` fields: title, company, location, description text, link, dates and simple
+  labels. Page HTML is never stored.
+- Saves through the same path as `sync-jobs` (`runSync`, `upsert_jobs`), so duplicates collapse and an ATS or
+  API copy of a job always wins over a scraped one.
+- The web app works the same with every scraper off.
+
+## Running it
+
+Needs Node 22.18 or later (it runs TypeScript directly; no install step, no packages). From the repository root:
+
+```
+node --env-file=.env.local worker/src/main.mts    # local
+pnpm worker                                       # same, with the environment already set
+```
+
+Settings (environment):
+
+| Variable                    | Needed  | Meaning                                                                               |
+| --------------------------- | ------- | ------------------------------------------------------------------------------------- |
+| `SCRAPER_SOURCES_ENABLED`   | always  | Comma-separated adapter ids. Empty means off                                          |
+| `SUPABASE_URL`              | when on | Project URL (`NEXT_PUBLIC_SUPABASE_URL` is also read)                                 |
+| `SUPABASE_SERVICE_ROLE_KEY` | when on | Service key, for `upsert_jobs` and the sync bookkeeping. Server only                  |
+| `SCRAPER_CONTACT_URL`       | when on | An https page saying who runs the bot and how to reach you; it goes in the user agent |
+| `SCRAPER_MAX_PAGES`         | no      | Pages per source per run, 1 to 200, default 20                                        |
+
+Exit code 0 when it ran or had nothing to do, 1 when the settings are wrong. Logs are JSON lines with codes,
+counts and ids only.
+
+## Hosting notes
+
+Not decided; choose when the first site is approved (T30).
+
+- It must not run on Vercel (its fair-use rules forbid scrapers) or in Supabase Edge Functions (rules.md 17).
+- Any small Node host that can run a command on a schedule works: a VM or container with cron, or a hosted
+  scheduler. Every 30 minutes is plenty: each source is swept at most once a day and pages are read slowly.
+- The host's IP address is what sites see. Do not use rotating or residential proxies.
+- Give it only the variables above. It needs no Stripe, Google or AI keys.
+
+## Runbook
+
+- **Adding a site (T30):** record the approval and legal advice in `docs/Memory.md` section 4; add
+  `src/adapters/<id>.mts` with fixtures and parsing tests; list it in `src/adapters/index.mts`; add the
+  entry to `src/approvals.mts`; then add the id to `SCRAPER_SOURCES_ENABLED` on the worker host.
+- **Turning a site off:** remove its id from `SCRAPER_SOURCES_ENABLED`. Its jobs stay until they go stale
+  (30 days without being seen) and are then marked inactive by `sync-jobs`.
+- **A site blocked us:** the alert shows `blocked: <reason>`. Do not work around it. Check that site's terms
+  and robots.txt; slow the adapter down or turn the site off.
+- **Health:** `job_sync_runs` rows for the source (pages, counts, errors); `ops-alerts` posts failures.
+- **Shared code:** `src/shared/` is generated by `node scripts/build-edge-shared.mjs`. Never edit it by hand.

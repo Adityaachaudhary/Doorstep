@@ -7,13 +7,16 @@ import { isRetryableHttpError, withRetry, withTimeout } from "@/lib/ai/retry";
  * so the same code can run in Supabase Edge Functions (T13).
  */
 
+// Plain fields, not constructor parameter properties: the scraper worker runs this file with Node's type
+// stripping, which supports only erasable TypeScript syntax (T29).
 export class SourceHttpError extends Error {
-  constructor(
-    readonly status: number,
-    readonly source: string,
-  ) {
+  readonly status: number;
+  readonly source: string;
+  constructor(status: number, source: string) {
     super(`${source} answered HTTP ${status}`);
     this.name = "SourceHttpError";
+    this.status = status;
+    this.source = source;
   }
 }
 

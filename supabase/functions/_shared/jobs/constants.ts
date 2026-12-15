@@ -216,6 +216,33 @@ export const JOB_SYNC = {
   staleAfterDays: 30,
 } as const;
 
+/** Scraper worker (task T29, rules.md section 17). Gated: nothing runs without a recorded approval. */
+export const SCRAPER = {
+  /** Pause between two requests to the same host unless an adapter or robots.txt asks for more. */
+  defaultDelayMs: 5_000,
+  /** No adapter may go faster than this. */
+  minDelayMs: 2_000,
+  /** A robots.txt Crawl-delay above this is capped (the source is simply read slowly). */
+  maxCrawlDelayMs: 300_000,
+  timeoutMs: 20_000,
+  /** Larger pages are refused, not truncated. */
+  maxResponseBytes: 2_000_000,
+  maxRobotsBytes: 500_000,
+  /** Tries for 429, 503 and other 5xx answers, counting the first. */
+  maxTries: 3,
+  retryBaseDelayMs: 5_000,
+  /** A Retry-After longer than this counts as a block for this run. */
+  maxRetryAfterMs: 600_000,
+  /** A full pass over a scraped source at most once a day (an early stop on a block waits this long too). */
+  sweepIntervalMinutes: 1_440,
+  lockMinutes: 15,
+  /** Pages one worker run reads from one source. */
+  maxPagesPerRun: 20,
+  maxTitleChars: 300,
+  maxCompanyChars: 200,
+  maxLocationChars: 200,
+} as const;
+
 /** ATS resume check (task T11). */
 export const ATS = {
   /** Checks a user may start per minute (rules.md: ATS checks are rate limited). */

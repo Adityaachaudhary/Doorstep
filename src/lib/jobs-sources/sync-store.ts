@@ -17,12 +17,13 @@ export interface RpcClient {
 }
 
 export class SyncStoreError extends Error {
-  constructor(
-    readonly fn: string,
-    readonly code: string,
-  ) {
+  readonly fn: string;
+  readonly code: string;
+  constructor(fn: string, code: string) {
     super(`${fn} failed (${code})`);
     this.name = "SyncStoreError";
+    this.fn = fn;
+    this.code = code;
   }
 }
 

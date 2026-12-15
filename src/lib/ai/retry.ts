@@ -1,9 +1,11 @@
 /** Runtime-neutral retry and timeout helpers for provider calls (docs/rules.md section 7.2). */
 
 export class TimeoutError extends Error {
-  constructor(readonly ms: number) {
+  readonly ms: number;
+  constructor(ms: number) {
     super(`Timed out after ${ms} ms`);
     this.name = "TimeoutError";
+    this.ms = ms;
   }
 }
 

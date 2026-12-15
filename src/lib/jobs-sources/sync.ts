@@ -75,6 +75,8 @@ export interface RunSyncOptions {
   store: SyncStore;
   batchSize?: number;
   staleAfterDays?: number;
+  /** Default true. The scraper worker (T29) turns it off: `sync-jobs` already expires stale jobs. */
+  expireStale?: boolean;
 }
 
 /** A short, safe reason for an unexpected error: an HTTP/timeout code or a Postgres error code. */
@@ -102,7 +104,7 @@ function emptyOutcome(source: string, status: SourceOutcome["status"]): SourceOu
   };
 }
 
-async function syncOne(source: JobSource, opts: Required<Omit<RunSyncOptions, "sources">>) {
+async function syncOne(source: JobSource, opts: Required<Omit<RunSyncOptions, "sources" | "expireStale">>) {
   const { store, batchSize } = opts;
   const out = emptyOutcome(source.id, "synced");
 
@@ -194,10 +196,12 @@ export async function runSync(options: RunSyncOptions): Promise<SyncSummary> {
 
   let expired = 0;
   let expireFailed = false;
-  try {
-    expired = await opts.store.expireStale(opts.staleAfterDays);
-  } catch {
-    expireFailed = true;
+  if (options.expireStale !== false) {
+    try {
+      expired = await opts.store.expireStale(opts.staleAfterDays);
+    } catch {
+      expireFailed = true;
+    }
   }
   return { sources, expired, expireFailed };
 }

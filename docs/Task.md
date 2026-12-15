@@ -47,7 +47,8 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T31 | Done (code) | 2026-12-14: RLS suite in `scripts/test-migrations.py` (every public table has RLS, views are security invoker; a second user reads, changes, deletes and inserts nothing of the first user's in all 14 user-owned tables or Storage; anon reads nothing; shared tables are read-only; service-only tables are hidden; send guards: no setting `sending`, `sent` or `scheduled_for`, no calling the claim, approve or complete functions directly). Per-user rate limits (`RATE_LIMITS`) on drafting, approving, preparing, regenerating, resume upload and read, and LinkedIn import. Logger redaction is recursive; storage errors log their name only; a unit test scans every log call for email text, resume text, addresses and tokens. axe (WCAG 2.2 AA) on every public page in light and dark, 360 px overflow, skip link and keyboard checks: all pass. Signed-in Playwright flows (sign up, onboarding, feed filter, prepare and approve an application, approve an email and send it with a fake sender, Stripe test checkout, axe on app pages) are written and skip unless a separate test project is set (they refuse the production project); not run yet. Dependency audit clean after a `minimatch` override. No migration |
 | T32 | Done (code) | 2026-12-15: Sentry error tracking (server, edge, browser loaded on demand, Edge Functions through a small reporter), off until a DSN is set; every event scrubbed (no user, IP, cookies, headers, body, query string; emails masked). `ops-alerts` Edge Function and migration 0024 post failed background work (job names, reason codes, counts) to a webhook every 15 minutes. Log review: user ids hashed, info lines as info. Slow query review: six foreign-key indexes added; `scripts/perf-check.py` times the feed and dashboard at 100,000 jobs (all under 42 ms). Cost per active user estimated in Memory.md. Migration 0024 run on the hosted project and checked |
 | T33 | Done in code, not closed | 2026-12-15: hosting decided (Vercel Hobby plus the current Supabase project, D-055); runbook and launch checklist in `docs/Deployment.md`; production env checker `scripts/check-prod-env.mjs`; security headers. Closes when the founder finishes the launch steps and the production end-to-end run passes |
-| T29, T30 | Not started | Gated scraping; no approval recorded |
+| T29 | Done (code) | 2026-12-15: founder approved building scraping of public job platforms (legal advice not yet received; recorded in Memory.md section 4). Worker frame in `worker/`: gate, polite fetcher (robots.txt, delays, honest user agent, stop on block, no logins), runner on the shared sync path, runbook and hosting notes in `worker/README.md`. No site is approved, so nothing runs |
+| T30 | Not started | Needs a per-site approval with legal advice in Memory.md section 4 |
 
 ---
 
@@ -274,7 +275,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 
 ## Phase 9: Scraping (gated, only after the founder's recorded decision)
 
-### [ ] T29. Scraper worker foundation (L)
+### [x] T29. Scraper worker foundation (L)
 - Depends on: T14. Gate: founder records approval and legal advice in `Memory.md`.
 - Follow: `Architecture.md` section 8, `rules.md` section 17
 - Deliverables: `worker/` project with the `JobSource` adapter runner, rate limiter, honest user agent, backoff and stop-on-block behaviour, ingestion call into the same normalize and upsert path, enable flag `SCRAPER_SOURCES_ENABLED`, hosting notes, runbook.

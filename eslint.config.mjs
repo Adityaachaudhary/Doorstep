@@ -29,7 +29,7 @@ export default defineConfig([
     "build/**",
     "next-env.d.ts",
     "supabase/functions/**",
-    "worker/**",
+    "worker/src/shared/**",
     "node_modules/**",
   ]),
 ]);
