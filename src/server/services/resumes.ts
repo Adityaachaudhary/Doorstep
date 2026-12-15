@@ -1,14 +1,10 @@
-import { randomUUID } from "node:crypto";
-import { FILE_LIMITS, RESUMES } from "@/config/constants";
-import {
-  detectResumeType,
-  displayFileName,
-  RESUME_MIME,
-  safeResumeFileName,
-} from "@/lib/documents/file-type";
+import { RESUMES } from "@/config/constants";
+import { detectResumeType, displayFileName, RESUME_MIME } from "@/lib/documents/file-type";
+import type { UploadRequest } from "@/lib/documents/upload";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { createClient } from "@/lib/supabase/server";
+import { createUploadTicket, readUpload, removeUpload, sweepUploads, type UploadTicket } from "./uploads";
 
 const BUCKET = "documents";
 const COLUMNS = "id,user_id,file_path,original_filename,mime_type,is_primary,created_at";
@@ -108,30 +104,38 @@ async function removeResume(userId: string, row: ResumeRow): Promise<void> {
   }
 }
 
-/**
- * Checks size and content, stores the new file, then replaces the old resume (V1 keeps one, D-031).
- * The old one is removed only after the new one is safely stored and recorded, so a rejected or failed
- * upload never costs the user their current resume.
- */
-export async function uploadResume(userId: string, file: File): Promise<ResumeSummary> {
-  if (file.size === 0) throw new AppError("VALIDATION", RESUME_MESSAGES.empty);
-  if (file.size > FILE_LIMITS.maxUploadBytes) throw new AppError("VALIDATION", RESUME_MESSAGES.tooLarge);
+/** Step 1 of a direct upload (D-056): checks the declared name and size and returns a signed upload token. */
+export async function createResumeUploadTicket(
+  userId: string,
+  request: UploadRequest,
+): Promise<UploadTicket> {
+  return createUploadTicket("resume", userId, request, RESUME_MESSAGES);
+}
 
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const type = detectResumeType(bytes);
-  if (!type) throw new AppError("VALIDATION", RESUME_MESSAGES.wrongType);
+/**
+ * Step 2, after the browser has put the file in Storage: checks the stored bytes by content, records the
+ * resume, then replaces the old one (V1 keeps one, D-031). The old one is removed only after the new one is
+ * recorded, so a rejected or failed upload never costs the user their current resume.
+ */
+export async function completeResumeUpload(
+  userId: string,
+  path: string,
+  originalName: string,
+): Promise<ResumeSummary> {
+  const upload = await readUpload("resume", userId, path, RESUME_MESSAGES);
+  const type = detectResumeType(upload.bytes);
+  // The stored name carries the extension the user chose; the content must match it.
+  if (!type || type !== upload.extension) {
+    await removeUpload("resume", path);
+    throw new AppError("VALIDATION", RESUME_MESSAGES.wrongType);
+  }
 
   const previous = await listRows(userId);
-  const supabase = await createClient();
-  const id = randomUUID();
-  const path = `${resumeFolder(userId)}${id}/${safeResumeFileName(file.name, type)}`;
-  const { error: storageError } = await supabase.storage
-    .from(BUCKET)
-    .upload(path, bytes, { contentType: RESUME_MIME[type], upsert: false });
-  if (storageError) {
-    logger.error("resumes.storage_upload_failed", { reason: storageError.name });
-    throw new AppError("INTERNAL", "Your resume was not uploaded. Try again in a moment.");
+  if (previous.some((row) => row.file_path === path)) {
+    throw new AppError("CONFLICT", "This resume is already uploaded.");
   }
+  const supabase = await createClient();
+  const id = upload.uploadId;
 
   // Not primary yet: the partial unique index allows one primary per user, and the old one still holds it.
   const { data, error: insertError } = await supabase
@@ -140,16 +144,20 @@ export async function uploadResume(userId: string, file: File): Promise<ResumeSu
       id,
       user_id: userId,
       file_path: path,
-      original_filename: displayFileName(file.name),
+      original_filename: displayFileName(originalName),
       mime_type: RESUME_MIME[type],
       is_primary: false,
     })
     .select(COLUMNS)
     .single();
+  if (insertError?.code === "23505") {
+    // A second finish for the same upload (double submit): the first one recorded it; keep its file.
+    throw new AppError("CONFLICT", "This resume is already uploaded.");
+  }
   if (insertError || !data) {
     logger.error("resumes.insert_failed", { code: insertError?.code });
     // Do not leave an unlisted copy of the user's resume behind.
-    await supabase.storage.from(BUCKET).remove([path]);
+    await removeUpload("resume", path);
     throw new AppError("INTERNAL", "Your resume was not uploaded. Try again in a moment.");
   }
 
@@ -174,7 +182,11 @@ export async function uploadResume(userId: string, file: File): Promise<ResumeSu
     logger.warn("resumes.replace_incomplete", { docId: id });
   }
 
-  logger.info("resumes.uploaded", { docId: id, type, bytes: file.size, replaced: previous.length });
+  // Uploads whose finish step never ran (a closed tab) are removed; listed resumes are kept.
+  const kept = new Set([id, ...(await listRows(userId)).map((row) => row.file_path.split("/")[2] ?? "")]);
+  await sweepUploads("resume", userId, kept);
+
+  logger.info("resumes.uploaded", { docId: id, type, bytes: upload.bytes.length, replaced: previous.length });
   return toSummary(data as ResumeRow);
 }
 

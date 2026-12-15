@@ -100,8 +100,8 @@ Profile preferences + Resume + LinkedIn data
 
 ### 5.2 Profile, LinkedIn import and resume
 1. Onboarding saves preferences to `candidate_profiles`.
-2. Resume upload: the file goes to the `documents` bucket, a server function extracts text, and `LLMProvider.generateJson` converts it to the structured profile schema (validated by Zod). The user reviews and edits.
-3. LinkedIn import: the user enters their LinkedIn profile URL. `LinkedInProfileProvider.fetchProfile(url)` returns the available public profile data (the provider is gated and disabled by default; see Section 8). Fallbacks: the user uploads the LinkedIn profile PDF or data export (ZIP or CSV files), or pastes text. Export CSVs are parsed deterministically; PDFs, fetched text and pasted text go through the same LLM structuring step. Result saved in `linkedin_imports` with its `source`.
+2. Resume upload: the browser uploads the file straight to the `documents` bucket with a signed upload token from a Server Action, so files never pass through the web host (D-056; DATABASE.md section 6). The server then checks it by content, a server function extracts text, and `LLMProvider.generateJson` converts it to the structured profile schema (validated by Zod). The user reviews and edits.
+3. LinkedIn import: the user enters their LinkedIn profile URL. `LinkedInProfileProvider.fetchProfile(url)` returns the available public profile data (the provider is gated and disabled by default; see Section 8). Fallbacks: the user uploads the LinkedIn profile PDF or data export (ZIP or CSV files; same direct upload, and the file is removed as soon as it is read), or pastes text. Export CSVs are parsed deterministically; PDFs, fetched text and pasted text go through the same LLM structuring step. Result saved in `linkedin_imports` with its `source`.
 4. A merge service builds the **merged candidate profile** and the **search profile** and stores `search_profile` on `candidate_profiles`. Conflicts (for example two different current titles) are returned to the UI for the user to resolve.
 5. When both a resume (or LinkedIn data) and preferences exist, the first job search is queued automatically.
 
@@ -430,7 +430,7 @@ LINKEDIN_PROVIDER_API_KEY=
 
 ## 12. Hosting and portability
 
-Decision pending: Next.js on Vercel or Cloudflare, with Supabase for data and functions; scraper worker host TBD.
+Decision (D-055, 2026-12-15): Next.js on Vercel (Hobby plan), with the current Supabase project for data, Edge Functions and Cron; scraper worker host TBD. Plan limits and the deploy runbook are in `docs/Deployment.md`.
 
 Constraints that keep both options open:
 - Do not use Vercel-only features (Vercel Cron, Vercel KV, Edge Config, `@vercel/*` packages). Scheduling belongs to Supabase Cron.
@@ -438,7 +438,7 @@ Constraints that keep both options open:
 - Use environment variables for all configuration. No hard-coded URLs.
 - Do not depend on a host-specific image optimizer.
 
-Decide hosting before task T33 and record it in `Memory.md`.
+Before a deploy, run `node scripts/check-prod-env.mjs <env file>` (names only, never values). Security headers are set in `next.config.ts`.
 
 ## 13. Observability and operations
 

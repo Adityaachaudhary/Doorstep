@@ -10,11 +10,14 @@ import { logger } from "@/lib/logger";
 import { enforceUserRateLimit } from "@/lib/rate-limit";
 import { profileChoicesSchema } from "@/lib/matching/merge";
 import { resumeEditorSchema } from "@/lib/validation/resume";
+import { uploadFinishSchema, uploadRequestSchema } from "@/lib/validation/upload";
 import { getCurrentUser } from "@/server/services/auth";
+import type { UploadTicket } from "@/server/services/uploads";
 import {
+  createLinkedInUploadTicket,
   deleteLinkedInData,
-  importLinkedInFile,
   importLinkedInText,
+  importLinkedInUpload,
   importLinkedInUrl,
   restructureLinkedIn,
   saveLinkedInDetails,
@@ -70,13 +73,25 @@ export async function importLinkedInUrlAction(url: unknown): Promise<ActionResul
   });
 }
 
-/** Profile PDF or data export (ZIP or CSV), as multipart form data in the "file" field. */
-export async function importLinkedInFileAction(formData: FormData): Promise<ActionResult<LinkedInDetails>> {
+/**
+ * Profile PDF or data export (ZIP or CSV). The browser uploads the file straight to Storage (D-056): this
+ * returns the signed upload token, then `finishLinkedInUploadAction` imports the file and removes it.
+ */
+export async function startLinkedInUploadAction(request: unknown): Promise<ActionResult<UploadTicket>> {
+  return run("linkedin.upload_start_error", async (userId) => {
+    const parsed = uploadRequestSchema.safeParse(request);
+    if (!parsed.success) return fail("VALIDATION", "Choose a file.");
+    enforceUserRateLimit("uploadStart", userId);
+    return ok(await createLinkedInUploadTicket(userId, parsed.data));
+  });
+}
+
+export async function finishLinkedInUploadAction(input: unknown): Promise<ActionResult<LinkedInDetails>> {
   return run("linkedin.file_error", async (userId) => {
-    const file = formData.get("file");
-    if (!(file instanceof File) || file.size === 0) return fail("VALIDATION", "Choose a file.");
+    const parsed = uploadFinishSchema.safeParse(input);
+    if (!parsed.success) return fail("VALIDATION", "Choose the file and try again.");
     enforceUserRateLimit("linkedinImport", userId);
-    const result = await importLinkedInFile(userId, file);
+    const result = await importLinkedInUpload(userId, parsed.data.path);
     await changed(userId);
     return ok(result);
   });

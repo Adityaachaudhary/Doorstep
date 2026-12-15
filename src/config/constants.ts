@@ -114,6 +114,8 @@ export const RATE_LIMITS = {
   outreachApprove: 20,
   applicationPrepare: 6,
   applicationRegenerate: 6,
+  /** Signed upload tokens (resume and LinkedIn files, D-056); finishing an upload counts under its own scope. */
+  uploadStart: 10,
   resumeUpload: 5,
   resumeRead: 5,
   linkedinImport: 5,

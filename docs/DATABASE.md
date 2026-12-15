@@ -424,6 +424,8 @@ One private bucket: `documents`.
 
 Limits: 5 MB per file. Allowed types: PDF and DOCX for resumes; PDF, ZIP and CSV for LinkedIn data. Validate type by content, not only by file extension. Always use short-lived signed URLs.
 
+Uploads go straight from the browser to Storage (D-056), never through the web host. A Server Action checks the declared name and size and returns a signed upload token for `{user_id}/{resume|linkedin}/{upload_id}/{safe name}` (created under the user's session, so the insert policy applies). The browser uploads with the server's content type; the bucket's size limit (5 MB) and type list reject anything else. A second Server Action accepts only a path of that exact shape in the user's own folder, downloads the file, checks real size and content (the content must match the extension), then records the resume (the upload id becomes `resumes.id`) or imports the LinkedIn file and removes it. Upload folders with no resume row (an upload whose finish step never ran) are removed on the next successful upload of that kind.
+
 ## 7. Database functions and triggers
 
 All functions below (except the two triggers) are executable by the **service role only**: client roles have no execute privilege. A Server Action authenticates the user, checks plan limits in TypeScript with `checkLimit()` (`src/config/plans.ts`, the single source of limits), then calls the function through the service-role client with the user's id. Trusted values (daily cap, spacing) are passed as parameters.

@@ -1,8 +1,9 @@
 import "server-only";
-import { LINKEDIN_IMPORT, RESUME_PARSING } from "@/config/constants";
+import { RESUME_PARSING } from "@/config/constants";
 import { getLLM, type LLMProvider } from "@/lib/ai";
 import type { StructuredProfile } from "@/lib/ai/schemas/profile";
 import { detectLinkedInFileType } from "@/lib/documents/file-type";
+import type { UploadRequest } from "@/lib/documents/upload";
 import { extractResumeText, hasUsableText, normalizeResumeText } from "@/lib/documents/parse";
 import { isEmptyProfile, toStructuredProfile } from "@/lib/documents/resume-structure";
 import { structureResumeText } from "@/lib/documents/structure";
@@ -12,11 +13,13 @@ import { LinkedInExportError, parseLinkedInExport, profileToText } from "@/lib/l
 import { logger } from "@/lib/logger";
 import { createClient } from "@/lib/supabase/server";
 import type { ResumeEditorInput } from "@/lib/validation/resume";
+import { createUploadTicket, readUpload, removeUpload, sweepUploads, type UploadTicket } from "./uploads";
 
 /**
  * LinkedIn import (task T10, Architecture 5.2). Sources: the profile URL (gated provider), the profile PDF,
- * the data export (ZIP or CSV, parsed without AI) and pasted text. Uploaded files are read in memory and
- * NOT stored: only the extracted text and structured profile are kept (data minimisation, PRD 12).
+ * the data export (ZIP or CSV, parsed without AI) and pasted text. Uploaded files go to Storage only for the
+ * moment of reading (direct upload, D-056) and are removed straight after: only the extracted text and
+ * structured profile are kept (data minimisation, PRD 12).
  * One active import per user; a new import replaces the old one. Logs carry ids and sizes, never content.
  */
 
@@ -168,18 +171,41 @@ async function importText(
   return details({ ...row, structured: result.profile }, result.state, result.unverified);
 }
 
-/** Profile PDF or data export (ZIP or CSV). */
-export async function importLinkedInFile(
+/** Step 1 of a direct upload (D-056): checks the declared name and size and returns a signed upload token. */
+export async function createLinkedInUploadTicket(
   userId: string,
-  file: File,
+  request: UploadRequest,
+): Promise<UploadTicket> {
+  return createUploadTicket("linkedin", userId, request, LINKEDIN_MESSAGES);
+}
+
+/**
+ * Step 2: reads the uploaded profile PDF or data export (ZIP or CSV) from Storage, imports it, and removes
+ * the file whatever happens. Only the extracted text and structured profile are kept, as before.
+ */
+export async function importLinkedInUpload(
+  userId: string,
+  path: string,
   llm?: LLMProvider,
 ): Promise<LinkedInDetails> {
-  if (file.size === 0) throw new AppError("VALIDATION", LINKEDIN_MESSAGES.empty);
-  if (file.size > LINKEDIN_IMPORT.maxUploadBytes)
-    throw new AppError("VALIDATION", LINKEDIN_MESSAGES.tooLarge);
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  const upload = await readUpload("linkedin", userId, path, LINKEDIN_MESSAGES);
+  try {
+    return await importLinkedInBytes(userId, upload.bytes, upload.extension, llm);
+  } finally {
+    await removeUpload("linkedin", path);
+    await sweepUploads("linkedin", userId, new Set());
+  }
+}
+
+async function importLinkedInBytes(
+  userId: string,
+  bytes: Uint8Array,
+  extension: string,
+  llm?: LLMProvider,
+): Promise<LinkedInDetails> {
   const type = detectLinkedInFileType(bytes);
-  if (!type) throw new AppError("VALIDATION", LINKEDIN_MESSAGES.wrongType);
+  // The content must match the extension the user chose (a renamed file does not pass).
+  if (!type || type !== extension) throw new AppError("VALIDATION", LINKEDIN_MESSAGES.wrongType);
 
   if (type === "pdf") {
     // VALIDATION here carries the paste-or-retry message from the resume reader.

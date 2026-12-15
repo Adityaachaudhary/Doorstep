@@ -6,9 +6,13 @@ import { Button } from "@/components/ui/button";
 import { FileDrop } from "@/components/ui/file-drop";
 import { useToast } from "@/components/ui/toast";
 import { FILE_LIMITS } from "@/config/constants";
-import { uploadResumeAction } from "@/server/actions/resumes";
+import { uploadDirect } from "@/lib/documents/direct-upload";
+import { finishResumeUploadAction, startResumeUploadAction } from "@/server/actions/resumes";
 
-/** Upload form. The browser check is early feedback only; the server checks size and content again. */
+/**
+ * Upload form. The file goes straight to Storage (D-056). The browser check is early feedback only; the
+ * server checks size and content again.
+ */
 export function ResumeUpload({ replacing }: { replacing: boolean }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -26,9 +30,7 @@ export function ResumeUpload({ replacing }: { replacing: boolean }) {
     }
     setPending(true);
     setError(undefined);
-    const formData = new FormData();
-    formData.set("resume", file);
-    const result = await uploadResumeAction(formData);
+    const result = await uploadDirect(file, startResumeUploadAction, finishResumeUploadAction);
     setPending(false);
     if (!result.ok) {
       setError(result.error.message);

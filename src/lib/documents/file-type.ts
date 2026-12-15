@@ -41,7 +41,7 @@ export function detectResumeType(bytes: Uint8Array): ResumeFileType | null {
  * A storage-safe name that keeps the user's name recognisable: no folders, only letters, digits, dot,
  * dash and underscore, and the extension that matches the detected type (not the one the user sent).
  */
-export function safeResumeFileName(originalName: string, type: ResumeFileType): string {
+export function safeResumeFileName(originalName: string, type: ResumeFileType | (string & {})): string {
   const base = (originalName.split(/[\\/]/).pop() ?? "")
     .replace(/\.[^.]*$/, "")
     .normalize("NFKD")

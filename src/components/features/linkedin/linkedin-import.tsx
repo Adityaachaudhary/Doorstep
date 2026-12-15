@@ -10,14 +10,16 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { LINKEDIN_IMPORT, RESUME_PARSING } from "@/config/constants";
+import { uploadDirect } from "@/lib/documents/direct-upload";
 import type { ActionResult } from "@/lib/errors";
 import {
   deleteLinkedInDataAction,
-  importLinkedInFileAction,
+  finishLinkedInUploadAction,
   importLinkedInTextAction,
   importLinkedInUrlAction,
   restructureLinkedInAction,
   saveLinkedInDetailsAction,
+  startLinkedInUploadAction,
 } from "@/server/actions/linkedin";
 import type { LinkedInDetails, LinkedInSource } from "@/server/services/linkedin";
 import { Notice } from "../notice";
@@ -102,9 +104,8 @@ export function LinkedInImport({
     }
     setBusy("file");
     setFileError(undefined);
-    const formData = new FormData();
-    formData.set("file", file);
-    if (done(await importLinkedInFileAction(formData), setFileError)) {
+    const result = await uploadDirect(file, startLinkedInUploadAction, finishLinkedInUploadAction);
+    if (done(result, setFileError)) {
       setFile(null);
       setFileKey((k) => k + 1);
     }
