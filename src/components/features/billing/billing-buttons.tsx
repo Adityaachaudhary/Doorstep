@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
+import type { BillingInterval, Currency } from "@/config/plans";
 import type { ActionResult } from "@/lib/errors";
 import { checkoutAction, portalAction } from "@/server/actions/billing";
 
@@ -24,16 +25,28 @@ function useStripeRedirect() {
 
 export function ChoosePlanButton({
   plan,
+  currency,
+  interval,
   label,
   disabled,
+  variant = "primary",
 }: {
-  plan: "starter" | "pro";
+  plan: "pro" | "max";
+  currency: Currency;
+  interval: BillingInterval;
   label: string;
   disabled?: boolean;
+  variant?: "primary" | "secondary";
 }) {
   const { pending, go } = useStripeRedirect();
   return (
-    <Button size="sm" disabled={disabled} loading={pending} onClick={() => go(() => checkoutAction(plan))}>
+    <Button
+      size="sm"
+      variant={variant}
+      disabled={disabled}
+      loading={pending}
+      onClick={() => go(() => checkoutAction({ plan, currency, interval }))}
+    >
       {label}
     </Button>
   );

@@ -185,10 +185,11 @@ describe("send runner", () => {
 describe("claim options", () => {
   it("passes each plan's daily and monthly caps", () => {
     const caps = planCaps();
-    expect(caps.free).toEqual({ daily: 0, monthly: 0 });
-    expect(caps.starter).toEqual({
-      daily: PLANS.starter.maxDailySendCap,
-      monthly: PLANS.starter.limits.outreach_sent,
+    // Free can send a few real emails (D-062): 10 a month, at most 2 a day.
+    expect(caps.free).toEqual({ daily: 2, monthly: 10 });
+    expect(caps.pro).toEqual({
+      daily: PLANS.pro.maxDailySendCap,
+      monthly: PLANS.pro.limits.outreach_sent,
     });
   });
   it("builds the opt-out link from the app URL", () => {

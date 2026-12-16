@@ -1,7 +1,7 @@
 // GENERATED from src/types/domain.ts by scripts/build-edge-shared.mjs. Do not edit: change the source and rerun.
 /** Domain types that mirror docs/DATABASE.md. Replace with generated types (`pnpm db:types`) when a Supabase project is linked. */
 
-export type PlanTier = "free" | "starter" | "pro";
+export type PlanTier = "free" | "pro" | "max";
 export type WorkMode = "remote" | "hybrid" | "onsite";
 export type JobType = "full_time" | "part_time" | "internship" | "contract";
 export type ExperienceLevel = "student" | "entry" | "mid" | "senior";

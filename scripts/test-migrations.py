@@ -855,8 +855,8 @@ def main():
     cur.execute("update public.outreach_messages set status='cancelled' where status in ('approved','sending')")
     s1, s2, s3 = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
     cur.execute("insert into auth.users (id, email, raw_user_meta_data) values (%s,'s1@x.test','{\"full_name\":\"Sam One\"}'), (%s,'s2@x.test','{}'), (%s,'s3@x.test','{}')", (s1, s2, s3))
-    cur.execute("update public.profiles set plan='starter', full_name='Sam One' where id=%s", (s1,))
-    cur.execute("update public.profiles set plan='pro' where id=%s", (s2,))
+    cur.execute("update public.profiles set plan='pro', full_name='Sam One' where id=%s", (s1,))
+    cur.execute("update public.profiles set plan='max' where id=%s", (s2,))
     for uid in (s1, s2, s3):
         cur.execute("insert into public.gmail_connections (user_id, google_email, refresh_token_encrypted) values (%s,%s,'v1.enc.tok')", (uid, f"{uid[:6]}@gmail.test"))
     send_co = add_company("Send Co", "sendco.test")
@@ -881,7 +881,7 @@ def main():
                     (uid, job, contact_id, status))
         return cur.fetchone()
 
-    caps = '{"free":{"daily":0,"monthly":0},"starter":{"daily":10,"monthly":60},"pro":{"daily":25,"monthly":300}}'
+    caps = '{"free":{"daily":0,"monthly":0},"pro":{"daily":10,"monthly":60},"max":{"daily":25,"monthly":300}}'
 
     def claim(limit=10, spacing=4, plan_caps=caps):
         cur.execute("select out_message_id, out_user_id, out_idempotency_key, out_to_email, out_from_email, out_from_name, out_refresh_token_encrypted, out_optout_token from public.claim_outreach_sends(%s,%s::jsonb,15,%s,9,15)",
@@ -944,7 +944,7 @@ def main():
     cur.execute("update public.candidate_profiles set daily_send_cap = 15 where user_id=%s", (s1,))
     as_role("service_role")
     cur.execute("update public.outreach_messages set scheduled_for = now() - interval '1 minute' where id=%s", (a2[0],))
-    low = '{"free":{"daily":0,"monthly":0},"starter":{"daily":1,"monthly":60},"pro":{"daily":25,"monthly":300}}'
+    low = '{"free":{"daily":0,"monthly":0},"pro":{"daily":1,"monthly":60},"max":{"daily":25,"monthly":300}}'
     check("plan daily cap: nothing claimed", a2[0] not in [r[0] for r in claim(spacing=0, plan_caps=low)])
     check("plan daily cap: still approved", status_of(a2[0])[0] == "approved")
 
@@ -980,7 +980,7 @@ def main():
     cur.execute("insert into public.usage_counters (user_id, metric, period_start, count) values (%s,'outreach_sent',(date_trunc('month', now() at time zone 'utc'))::date,1)", (s2,))
     as_role("service_role")
     b_month = queued(s2, lee)
-    one_month = '{"free":{"daily":0,"monthly":0},"starter":{"daily":10,"monthly":60},"pro":{"daily":25,"monthly":1}}'
+    one_month = '{"free":{"daily":0,"monthly":0},"pro":{"daily":10,"monthly":60},"max":{"daily":25,"monthly":1}}'
     claim(plan_caps=one_month)
     check("the monthly plan limit blocks the send", status_of(b_month[0]) == ("failed", "monthly_limit"))
 
@@ -1199,29 +1199,29 @@ def main():
         cur.execute("select type from public.notifications where user_id=%s and type like 'billing_%%' order by created_at, type", (uid,))
         return [r[0] for r in cur.fetchall()]
 
-    check("checkout completion applies the paid plan", apply_sub("evt_1", "cus_b1", "sub_1", "pro", "active", "checkout.session.completed") == "applied")
-    check("an active subscription sets the profile plan", plan_of(b1) == ("pro", "active", "sub_1"))
-    check("a replayed event is a duplicate", apply_sub("evt_1", "cus_b1", "sub_1", "starter", "canceled") == "duplicate")
-    check("a duplicate changes nothing", plan_of(b1) == ("pro", "active", "sub_1"))
-    check("an unknown customer changes nothing", apply_sub("evt_x", "cus_nobody", "sub_x", "pro", "active") == "unknown_customer")
+    check("checkout completion applies the paid plan", apply_sub("evt_1", "cus_b1", "sub_1", "max", "active", "checkout.session.completed") == "applied")
+    check("an active subscription sets the profile plan", plan_of(b1) == ("max", "active", "sub_1"))
+    check("a replayed event is a duplicate", apply_sub("evt_1", "cus_b1", "sub_1", "pro", "canceled") == "duplicate")
+    check("a duplicate changes nothing", plan_of(b1) == ("max", "active", "sub_1"))
+    check("an unknown customer changes nothing", apply_sub("evt_x", "cus_nobody", "sub_x", "max", "active") == "unknown_customer")
 
-    check("a failed payment is applied", apply_sub("evt_2", "cus_b1", "sub_1", "pro", "past_due", "invoice.payment_failed") == "applied")
+    check("a failed payment is applied", apply_sub("evt_2", "cus_b1", "sub_1", "max", "past_due", "invoice.payment_failed") == "applied")
     check("past_due restricts the account to Free limits", plan_of(b1) == ("free", "past_due", "sub_1"))
     cur.execute("select count(*) from public.job_matches where user_id=%s", (b1,))
     check("restricting deletes no data", cur.fetchone()[0] == 1)
     check("the user is told the payment failed", billing_notes(b1) == ["billing_payment_failed"])
-    apply_sub("evt_3", "cus_b1", "sub_1", "pro", "past_due")
+    apply_sub("evt_3", "cus_b1", "sub_1", "max", "past_due")
     check("a second past_due event does not notify again", billing_notes(b1) == ["billing_payment_failed"])
-    apply_sub("evt_4", "cus_b1", "sub_1", "pro", "active", "invoice.paid")
-    check("payment fixed restores the paid plan", plan_of(b1) == ("pro", "active", "sub_1"))
+    apply_sub("evt_4", "cus_b1", "sub_1", "max", "active", "invoice.paid")
+    check("payment fixed restores the paid plan", plan_of(b1) == ("max", "active", "sub_1"))
     check("the user is told the plan is back", billing_notes(b1) == ["billing_payment_failed", "billing_restored"])
 
-    apply_sub("evt_5", "cus_b1", "sub_2", "starter", "active", "customer.subscription.created")
-    check("a new subscription replaces the old one", plan_of(b1) == ("starter", "active", "sub_2"))
+    apply_sub("evt_5", "cus_b1", "sub_2", "pro", "active", "customer.subscription.created")
+    check("a new subscription replaces the old one", plan_of(b1) == ("pro", "active", "sub_2"))
     check("an older subscription ending does not undo the newer one",
-          apply_sub("evt_6", "cus_b1", "sub_1", "pro", "canceled", "customer.subscription.deleted") == "stale")
-    check("a stale event leaves the plan", plan_of(b1) == ("starter", "active", "sub_2"))
-    apply_sub("evt_7", "cus_b1", "sub_2", "starter", "canceled", "customer.subscription.deleted")
+          apply_sub("evt_6", "cus_b1", "sub_1", "max", "canceled", "customer.subscription.deleted") == "stale")
+    check("a stale event leaves the plan", plan_of(b1) == ("pro", "active", "sub_2"))
+    apply_sub("evt_7", "cus_b1", "sub_2", "pro", "canceled", "customer.subscription.deleted")
     check("cancelling moves the user to Free", plan_of(b1) == ("free", "canceled", "sub_2"))
     cur.execute("select count(*) from public.webhook_events where id like 'evt_%%'")
     check("every processed event id is recorded once", cur.fetchone()[0] == 8)
@@ -1231,10 +1231,10 @@ def main():
         check(f"{role} cannot call ensure_stripe_customer",
               expect_error("select public.ensure_stripe_customer(%s,'cus_hack')", (b2,)))
         check(f"{role} cannot call apply_stripe_subscription",
-              expect_error("select public.apply_stripe_subscription('evt_h','t','cus_b1','sub_h','pro','active', null)"))
+              expect_error("select public.apply_stripe_subscription('evt_h','t','cus_b1','sub_h','max','active', null)"))
     as_role("authenticated", b1)
     check("a user cannot set their own plan",
-          expect_error("update public.profiles set plan='pro' where id=%s", (b1,))
+          expect_error("update public.profiles set plan='max' where id=%s", (b1,))
           or (cur.execute("select plan::text from public.profiles where id=%s", (b1,)) or cur.fetchone()[0] == "free"))
     as_role("postgres")
 
@@ -1623,6 +1623,18 @@ def main():
     cur.execute("select failures from public.company_boards where id = %s", (bid,))
     check("failures reset after a good check", cur.fetchone()[0] == 0)
     as_role("postgres")
+
+    # --- D-062: plans Free, Pro and Max (migration 0026)
+    as_role("postgres")
+    cur.execute("select enum_range(null::public.plan_tier)::text")
+    check("plan tiers are free, pro and max", cur.fetchone()[0] == "{free,pro,max}")
+    cur.execute("insert into public.usage_counters (user_id, metric, period_start, count) values (%s, 'leads_unlocked', date_trunc('month', now())::date, 1)", (u1,))
+    cur.execute("select count from public.usage_counters where user_id = %s and metric = 'leads_unlocked'", (u1,))
+    check("startup leads can be counted", cur.fetchone() == (1,))
+    check("an unknown usage metric is refused",
+          expect_error("insert into public.usage_counters (user_id, metric, period_start) values (%s, 'bogus', current_date)", (u1,)))
+    check("the old starter plan name is gone",
+          expect_error("select 'starter'::public.plan_tier"))
 
     conn.rollback()
     server.cleanup()

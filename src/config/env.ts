@@ -18,12 +18,39 @@ const serverSchema = z.object({
   GROQ_MODEL: z.string().min(1).optional(),
   STRIPE_SECRET_KEY: z.string().min(1).optional(),
   STRIPE_WEBHOOK_SECRET: z.string().min(1).optional(),
-  /** Stripe Price ids (price_...) of the monthly Starter and Pro plans (T25). Prices live in Stripe. */
-  STRIPE_PRICE_STARTER: z
+  /**
+   * Stripe Price ids (price_...), one per plan, currency and billing period (D-062). Prices live in Stripe;
+   * `config/plans.ts` shows the same amounts. A combination left empty is not offered.
+   */
+  STRIPE_PRICE_PRO_INR_MONTH: z
     .string()
     .regex(/^price_/)
     .optional(),
-  STRIPE_PRICE_PRO: z
+  STRIPE_PRICE_PRO_INR_QUARTER: z
+    .string()
+    .regex(/^price_/)
+    .optional(),
+  STRIPE_PRICE_PRO_USD_MONTH: z
+    .string()
+    .regex(/^price_/)
+    .optional(),
+  STRIPE_PRICE_PRO_USD_QUARTER: z
+    .string()
+    .regex(/^price_/)
+    .optional(),
+  STRIPE_PRICE_MAX_INR_MONTH: z
+    .string()
+    .regex(/^price_/)
+    .optional(),
+  STRIPE_PRICE_MAX_INR_QUARTER: z
+    .string()
+    .regex(/^price_/)
+    .optional(),
+  STRIPE_PRICE_MAX_USD_MONTH: z
+    .string()
+    .regex(/^price_/)
+    .optional(),
+  STRIPE_PRICE_MAX_USD_QUARTER: z
     .string()
     .regex(/^price_/)
     .optional(),

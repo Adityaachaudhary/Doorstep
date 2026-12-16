@@ -61,7 +61,7 @@ The checker prints variable names and problems only, never values, and exits wit
 2. **Founder.** Domain: add it in Vercel > Domains and set the DNS records Vercel shows. Then update `NEXT_PUBLIC_APP_URL`, `GOOGLE_GMAIL_REDIRECT_URI` and `APP_URL` to it and redeploy.
 3. **Founder.** Supabase Auth > URL Configuration: Site URL = the app URL; Redirect URLs = `https://<your-domain>/**`. Turn on leaked-password protection (Auth > Settings).
 4. **Founder.** Google Cloud: add the production origin and `https://<your-domain>/api/gmail/callback` to the OAuth client. Put the Terms and Privacy URLs on the consent screen. Submit the `gmail.send` scope for verification, or keep the app in Testing with listed test users (launch criterion 5).
-5. **Founder.** Stripe live mode: create the Starter and Pro Prices, then a webhook endpoint `https://<your-domain>/api/webhooks/stripe` with the events listed in section 8 of `Memory.md` (T25). Put its signing secret in `STRIPE_WEBHOOK_SECRET`. Turn on the Customer Portal.
+5. **Founder.** Stripe live mode: create the Pro and Max Prices (D-062: monthly and 3-month, in INR and USD, eight in all; recurring every 1 month or every 3 months; amounts as in `src/config/plans.ts`) and put their ids in the `STRIPE_PRICE_<PLAN>_<CURRENCY>_<INTERVAL>` variables, then a webhook endpoint `https://<your-domain>/api/webhooks/stripe` with the events listed in section 8 of `Memory.md` (T25). Put its signing secret in `STRIPE_WEBHOOK_SECRET`. Turn on the Customer Portal.
 6. Edge Functions: deploy `sync-jobs`, `run-job-search`, `lookup-contacts`, `prepare-application`, `send-outreach`, `ops-alerts` and `refresh-company-boards` (`supabase functions deploy <name>`, see `supabase/functions/README.md`). First run `node scripts/build-edge-shared.mjs --check`.
 7. Cron: enable the `pg_cron` and `pg_net` extensions, create the two Vault secrets, then run `supabase/cron.example.sql` in the SQL editor (steps are at the top of that file).
 8. Smoke check: `E2E_BASE_URL=https://<your-domain> pnpm exec playwright test tests/e2e/public.spec.ts tests/e2e/smoke.spec.ts`. These public tests create no data. The signed-in flows refuse to run against the production project by design.
@@ -73,7 +73,7 @@ Use a real account of your own. Use a recipient you control for the email step.
 2. Run a job search; matched jobs appear in both tabs.
 3. Prepare an application for one Apply directly job; download the resume and cover letter PDFs.
 4. Connect Gmail, approve one outreach draft to your own second address, and confirm it arrives once. Try the opt-out link in it.
-5. Upgrade to Starter with a real card, check the plan changes, open the Customer Portal, cancel, refund yourself in Stripe.
+5. Upgrade to Pro with a real card, check the plan changes, open the Customer Portal, cancel, refund yourself in Stripe.
 6. Export your data and delete the account.
 7. Check Sentry and the alert channel: no unexpected errors.
 

@@ -1,12 +1,21 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { ChoosePlanButton, ManageBillingButton } from "@/components/features/billing/billing-buttons";
-import { PlanComparison, USAGE_LABELS } from "@/components/features/billing/plan-comparison";
+import { CurrencySwitch, PlanComparison, USAGE_LABELS } from "@/components/features/billing/plan-comparison";
 import { Notice } from "@/components/features/notice";
 import { Badge } from "@/components/ui/badge";
 import { LocalTime } from "@/components/ui/local-time";
 import { PageHeader } from "@/components/ui/page-header";
 import { Panel, PanelHeader } from "@/components/ui/panel";
-import { PLAN_ORDER, PRICES_FINAL, type PlanId } from "@/config/plans";
+import {
+  currencyForCountry,
+  formatPrice,
+  parseCurrency,
+  PLAN_ORDER,
+  PLANS,
+  PRICES_FINAL,
+  type PlanId,
+} from "@/config/plans";
 import { requireUser } from "@/server/services/auth";
 import { getBillingOverview } from "@/server/services/billing";
 
@@ -26,7 +35,9 @@ export default async function BillingPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await requireUser();
-  const [billing, params] = await Promise.all([getBillingOverview(user.id), searchParams]);
+  const [billing, params, head] = await Promise.all([getBillingOverview(user.id), searchParams, headers()]);
+  // Rupees in India and dollars elsewhere (Vercel's country header), unless the user picked one.
+  const currency = parseCurrency(params.currency) ?? currencyForCountry(head.get("x-vercel-ip-country"));
   const sub = billing.subscription;
   const paying = sub !== null && (sub.status === "active" || sub.status === "trialing");
   const checkout = typeof params.checkout === "string" ? params.checkout : null;
@@ -34,16 +45,33 @@ export default async function BillingPage({
   const actions: Partial<Record<PlanId, React.ReactNode>> = {};
   for (const id of PLAN_ORDER) {
     if (id === "free" || id === billing.plan.id) continue;
-    actions[id] =
-      paying || billing.restricted ? (
-        <ManageBillingButton label="Change in Stripe" />
-      ) : (
+    if (paying || billing.restricted) {
+      actions[id] = <ManageBillingButton label="Change in Stripe" />;
+      continue;
+    }
+    const offered = billing.offered[id][currency];
+    const price = PLANS[id].prices[currency];
+    actions[id] = (
+      <div className="flex flex-wrap gap-2">
         <ChoosePlanButton
           plan={id}
-          label={`Choose ${id === "pro" ? "Pro" : "Starter"}`}
-          disabled={!billing.configured}
+          currency={currency}
+          interval="month"
+          label={`${PLANS[id].name} monthly, ${formatPrice(price.month, currency)}`}
+          disabled={!billing.configured || !offered.includes("month")}
         />
-      );
+        {offered.includes("quarter") ? (
+          <ChoosePlanButton
+            plan={id}
+            currency={currency}
+            interval="quarter"
+            variant="secondary"
+            label={`3 months, ${formatPrice(price.quarter, currency)}`}
+            disabled={!billing.configured}
+          />
+        ) : null}
+      </div>
+    );
   }
 
   return (
@@ -125,8 +153,11 @@ export default async function BillingPage({
         </Panel>
 
         <section>
-          <h2 className="mb-3 text-h3">Plans</h2>
-          <PlanComparison current={billing.plan.id} actions={actions} />
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-h3">Plans</h2>
+            <CurrencySwitch currency={currency} basePath="/billing" />
+          </div>
+          <PlanComparison current={billing.plan.id} actions={actions} currency={currency} />
           {PRICES_FINAL ? null : (
             <p className="mt-2 text-body-sm text-fg-muted">Prices and limits are not final.</p>
           )}

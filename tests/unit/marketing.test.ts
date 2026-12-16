@@ -2,16 +2,17 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import HowItWorksPage from "@/app/(marketing)/how-it-works/page";
-import LandingPage from "@/app/(marketing)/page";
-import PricingPage from "@/app/(marketing)/pricing/page";
+import { LandingContent } from "@/components/features/marketing/landing-content";
+import { PricingContent } from "@/components/features/marketing/pricing-content";
 import { priceLabel } from "@/components/features/billing/plan-comparison";
 import { MarketingFooter } from "@/components/layout/marketing-footer";
 import { PLAN_ORDER, PLANS, PRICES_FINAL } from "@/config/plans";
 
 const html = {
-  landing: renderToStaticMarkup(createElement(LandingPage)),
+  landing: renderToStaticMarkup(createElement(LandingContent, { currency: "inr" })),
   howItWorks: renderToStaticMarkup(createElement(HowItWorksPage)),
-  pricing: renderToStaticMarkup(createElement(PricingPage)),
+  pricing: renderToStaticMarkup(createElement(PricingContent, { currency: "inr" })),
+  pricingUsd: renderToStaticMarkup(createElement(PricingContent, { currency: "usd" })),
   footer: renderToStaticMarkup(createElement(MarketingFooter)),
 };
 const text = (s: string) =>
@@ -48,11 +49,14 @@ describe("marketing pages (T28)", () => {
     const t = text(html.pricing);
     for (const id of PLAN_ORDER) {
       expect(t).toContain(PLANS[id].name);
-      expect(t).toContain(priceLabel(id));
+      expect(t).toContain(priceLabel(id, "inr"));
+      expect(text(html.pricingUsd)).toContain(priceLabel(id, "usd"));
       expect(t).toContain(String(PLANS[id].limits.job_searches));
     }
     if (!PRICES_FINAL) expect(t).toContain("Prices and limits are not final");
-    expect(priceLabel("free")).toBe("Free");
+    expect(priceLabel("free", "inr")).toBe("Free");
+    expect(priceLabel("pro", "inr")).toBe("₹399 per month incl. GST, or ₹999 for 3 months");
+    expect(priceLabel("max", "usd")).toBe("$24 per month, or $59 for 3 months");
     expect(t).toContain("Billing questions");
   });
 

@@ -130,8 +130,10 @@ describe("plan limits", () => {
     expect(checkLimit("free", "job_searches", limit - 1)).toMatchObject({ allowed: true, remaining: 1 });
     expect(checkLimit("free", "job_searches", limit)).toMatchObject({ allowed: false, remaining: 0 });
   });
-  it("free plan cannot send outreach", () => {
-    expect(checkLimit("free", "outreach_sent", 0).allowed).toBe(false);
+  it("free plan sends at most 10 emails a month (D-062)", () => {
+    expect(checkLimit("free", "outreach_sent", 9).allowed).toBe(true);
+    expect(checkLimit("free", "outreach_sent", 10).allowed).toBe(false);
+    expect(PLANS.free.maxDailySendCap).toBe(2);
   });
   it("unknown plans fall back to free", () => {
     expect(checkLimit("nonsense", "job_searches", 0).limit).toBe(PLANS.free.limits.job_searches);

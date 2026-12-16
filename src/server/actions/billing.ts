@@ -10,7 +10,11 @@ import { openPortal, startCheckout } from "@/server/services/billing";
 
 /** Billing actions (task T25). Each returns a Stripe-hosted URL; the browser goes there. */
 
-const planSchema = z.enum(["starter", "pro"]);
+const checkoutSchema = z.object({
+  plan: z.enum(["pro", "max"]),
+  currency: z.enum(["inr", "usd"]),
+  interval: z.enum(["month", "quarter"]),
+});
 
 async function withUser(event: string, fn: (user: { id: string; email: string | null }) => Promise<string>) {
   try {
@@ -26,10 +30,11 @@ async function withUser(event: string, fn: (user: { id: string; email: string | 
   }
 }
 
-export async function checkoutAction(plan: unknown): Promise<ActionResult<{ url: string }>> {
-  const parsed = planSchema.safeParse(plan);
+export async function checkoutAction(choice: unknown): Promise<ActionResult<{ url: string }>> {
+  const parsed = checkoutSchema.safeParse(choice);
   if (!parsed.success) return fail("VALIDATION", "Choose a paid plan.");
-  return withUser("billing.checkout_error", (user) => startCheckout(user, parsed.data));
+  const { plan, currency, interval } = parsed.data;
+  return withUser("billing.checkout_error", (user) => startCheckout(user, plan, currency, interval));
 }
 
 export async function portalAction(): Promise<ActionResult<{ url: string }>> {

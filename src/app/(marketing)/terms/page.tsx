@@ -135,14 +135,16 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          Doorstep has a free plan and paid monthly plans. Each plan has monthly limits shown on the pricing
-          page. Prices and limits may change; we will tell you before a change affects a plan you pay for.
+          Doorstep has a free plan and paid plans, billed monthly or as a 3-month pack. Each plan has monthly
+          limits shown on the pricing page. Prices in India are in rupees and include GST; elsewhere they are
+          in US dollars. Prices and limits may change; we will tell you before a change affects a plan you pay
+          for.
         </p>
         <p>
-          Payments are handled by Stripe. A paid plan renews each month until you cancel. You can cancel or
-          change your plan in Billing; a cancellation takes effect at the end of the period you have paid for.
-          If you delete your account, any paid plan is cancelled immediately and the rest of that month is not
-          refunded.
+          Payments are handled by Stripe. A paid plan renews at the end of each period (a month, or 3 months
+          for a 3-month pack) until you cancel. You can cancel or change your plan in Billing; a cancellation
+          takes effect at the end of the period you have paid for. If you delete your account, any paid plan
+          is cancelled immediately and the rest of that period is not refunded.
         </p>
         <p>
           If a payment fails, your account uses the free plan&apos;s limits until the payment is fixed. Your

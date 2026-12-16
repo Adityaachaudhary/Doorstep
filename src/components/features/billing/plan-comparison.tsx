@@ -1,5 +1,6 @@
 import * as React from "react";
-import { PLAN_ORDER, PLANS, type PlanId, type UsageMetric } from "@/config/plans";
+import Link from "next/link";
+import { type Currency, formatPrice, PLAN_ORDER, PLANS, type PlanId, type UsageMetric } from "@/config/plans";
 import { cn } from "@/lib/utils";
 
 export const USAGE_LABELS: Record<UsageMetric, string> = {
@@ -8,14 +9,35 @@ export const USAGE_LABELS: Record<UsageMetric, string> = {
   drafts_generated: "Email drafts per month",
   outreach_sent: "Emails sent per month",
   ats_checks: "ATS checks per month",
+  leads_unlocked: "Startup leads per month",
 };
 
 const METRICS = Object.keys(USAGE_LABELS) as UsageMetric[];
 
-export function priceLabel(id: PlanId): string {
-  const price = PLANS[id].priceUsdMonthly;
-  if (price === null) return "Price to be announced";
-  return price === 0 ? "Free" : `$${price} per month`;
+export function priceLabel(id: PlanId, currency: Currency): string {
+  const price = PLANS[id].prices[currency];
+  if (price.month === 0) return "Free";
+  const gst = currency === "inr" ? " incl. GST" : "";
+  return `${formatPrice(price.month, currency)} per month${gst}, or ${formatPrice(price.quarter, currency)} for 3 months`;
+}
+
+/** Links that switch the prices between rupees and dollars on the same page. */
+export function CurrencySwitch({ currency, basePath }: { currency: Currency; basePath: string }) {
+  const option = (c: Currency, label: string) =>
+    c === currency ? (
+      <span className="font-medium text-fg" aria-current="true">
+        {label}
+      </span>
+    ) : (
+      <Link href={`${basePath}?currency=${c}`} className="text-primary underline-offset-2 hover:underline">
+        {label}
+      </Link>
+    );
+  return (
+    <p className="text-body-sm text-fg-muted">
+      Prices in {option("inr", "Indian rupees")} or {option("usd", "US dollars")}
+    </p>
+  );
 }
 
 /**
@@ -25,9 +47,11 @@ export function priceLabel(id: PlanId): string {
 export function PlanComparison({
   current,
   actions,
+  currency,
 }: {
   current?: PlanId;
   actions?: Partial<Record<PlanId, React.ReactNode>>;
+  currency: Currency;
 }) {
   return (
     <>
@@ -51,7 +75,7 @@ export function PlanComparison({
                 {PLANS[id].name}
                 {id === current ? <span className="ml-2 text-caption font-normal">Your plan</span> : null}
               </p>
-              <p className="text-body-sm text-fg-muted">{priceLabel(id)}</p>
+              <p className="text-body-sm text-fg-muted">{priceLabel(id, currency)}</p>
             </div>
             <div className="flex flex-col gap-3 px-4 py-3 text-body-sm">
               <p>{PLANS[id].summary}</p>
@@ -91,7 +115,9 @@ export function PlanComparison({
                 >
                   {PLANS[id].name}
                   {id === current ? <span className="sr-only"> (your plan)</span> : null}
-                  <span className="block text-body-sm font-normal text-fg-muted">{priceLabel(id)}</span>
+                  <span className="block text-body-sm font-normal text-fg-muted">
+                    {priceLabel(id, currency)}
+                  </span>
                 </th>
               ))}
             </tr>

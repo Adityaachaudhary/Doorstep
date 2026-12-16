@@ -1,9 +1,17 @@
 import "server-only";
 import { getPublicEnv } from "@/config/env";
-import { getPlan, type PlanConfig, type UsageMetric } from "@/config/plans";
+import {
+  type BillingInterval,
+  type Currency,
+  getPlan,
+  type PlanConfig,
+  type UsageMetric,
+} from "@/config/plans";
 import { getStripe, isBillingConfigured, stripePrices } from "@/lib/billing/stripe";
 import {
   isRestricted,
+  offeredIntervals,
+  PAID_PLANS,
   priceForPlan,
   type PaidPlanId,
   type SubscriptionStatus,
@@ -24,6 +32,7 @@ const METRICS: UsageMetric[] = [
   "drafts_generated",
   "outreach_sent",
   "ats_checks",
+  "leads_unlocked",
 ];
 
 export interface BillingOverview {
@@ -37,6 +46,8 @@ export interface BillingOverview {
   restricted: boolean;
   usage: Array<{ metric: UsageMetric; summary: UsageSummary }>;
   configured: boolean;
+  /** Billing periods with a Stripe Price set, per paid plan and currency. */
+  offered: Record<PaidPlanId, Record<Currency, BillingInterval[]>>;
 }
 
 export async function getBillingOverview(userId: string): Promise<BillingOverview> {
@@ -69,7 +80,17 @@ export async function getBillingOverview(userId: string): Promise<BillingOvervie
     restricted: isRestricted(row?.status ?? null),
     usage,
     configured: isBillingConfigured(),
+    offered: offeredPrices(),
   };
+}
+
+function offeredPrices(): BillingOverview["offered"] {
+  const prices = stripePrices();
+  const out = {} as BillingOverview["offered"];
+  for (const plan of PAID_PLANS) {
+    out[plan] = { inr: offeredIntervals(plan, "inr", prices), usd: offeredIntervals(plan, "usd", prices) };
+  }
+  return out;
 }
 
 function requireBilling() {
@@ -122,6 +143,8 @@ const appUrl = () => getPublicEnv().NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
 export async function startCheckout(
   user: { id: string; email: string | null },
   plan: PaidPlanId,
+  currency: Currency,
+  interval: BillingInterval,
 ): Promise<string> {
   requireBilling();
   const existing = await storedCustomer(user.id);
@@ -131,7 +154,7 @@ export async function startCheckout(
   ) {
     return openPortal(user.id);
   }
-  const price = priceForPlan(plan, stripePrices());
+  const price = priceForPlan(plan, currency, interval, stripePrices());
   if (!price) throw new AppError("FEATURE_DISABLED", "This plan is not available yet.");
   const customer = await customerFor(user);
   try {

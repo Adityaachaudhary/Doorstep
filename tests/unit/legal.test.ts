@@ -37,7 +37,7 @@ describe("legal pages (T27)", () => {
     expect(pages.terms).toMatch(/does not guarantee interviews, replies, job offers/);
     expect(pages.terms).toMatch(/never submits applications for you and never asks for or stores passwords/);
     expect(pages.terms).toMatch(/You approve each email before it is sent/);
-    expect(pages.terms).toMatch(/cancelled immediately and the rest of that month is not refunded/);
+    expect(pages.terms).toMatch(/cancelled immediately and the rest of that period is not refunded/);
   });
 
   it("privacy covers Gmail Limited Use, opt-outs, export and deletion", () => {

@@ -1,5 +1,5 @@
 import type Stripe from "stripe";
-import type { PlanId } from "@/config/plans";
+import type { BillingInterval, Currency, PlanId } from "@/config/plans";
 
 /**
  * Stripe billing rules (task T25, PRD 7.8, rules.md section 7). Pure: no env, no network, no database.
@@ -10,22 +10,38 @@ import type { PlanId } from "@/config/plans";
 export type SubscriptionStatus = "active" | "trialing" | "past_due" | "canceled" | "incomplete";
 
 export type PaidPlanId = Exclude<PlanId, "free">;
-export const PAID_PLANS: readonly PaidPlanId[] = ["starter", "pro"];
+export const PAID_PLANS: readonly PaidPlanId[] = ["pro", "max"];
 
-export interface PriceIds {
-  starter?: string;
-  pro?: string;
+/** One Stripe Price per plan, currency and billing period (D-062), keyed "pro_inr_month" and so on. */
+export type PriceKey = `${PaidPlanId}_${Currency}_${BillingInterval}`;
+export type PriceIds = Partial<Record<PriceKey, string>>;
+
+/** The environment variable that holds a Price id: STRIPE_PRICE_PRO_INR_MONTH and so on. */
+export function priceEnvName(plan: PaidPlanId, currency: Currency, interval: BillingInterval): string {
+  return `STRIPE_PRICE_${plan}_${currency}_${interval}`.toUpperCase();
 }
 
-export function priceForPlan(plan: PaidPlanId, prices: PriceIds): string | null {
-  return prices[plan] ?? null;
+export function priceForPlan(
+  plan: PaidPlanId,
+  currency: Currency,
+  interval: BillingInterval,
+  prices: PriceIds,
+): string | null {
+  return prices[`${plan}_${currency}_${interval}`] ?? null;
 }
 
-/** The plan a Stripe price belongs to. An unknown price gives no paid plan. */
+/** The plan a Stripe price belongs to, whatever its currency or period. An unknown price gives Free. */
 export function planForPrice(priceId: string | null | undefined, prices: PriceIds): PlanId {
   if (!priceId) return "free";
-  for (const plan of PAID_PLANS) if (prices[plan] === priceId) return plan;
+  for (const [key, id] of Object.entries(prices)) {
+    if (id === priceId) return key.split("_")[0] as PaidPlanId;
+  }
   return "free";
+}
+
+/** The ways to pay that have a Price set, for the billing page. */
+export function offeredIntervals(plan: PaidPlanId, currency: Currency, prices: PriceIds): BillingInterval[] {
+  return (["month", "quarter"] as const).filter((i) => Boolean(prices[`${plan}_${currency}_${i}`]));
 }
 
 /** Stripe's statuses mapped onto ours. Unpaid and paused restrict the account like past_due. */

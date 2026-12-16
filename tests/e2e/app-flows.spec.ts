@@ -182,7 +182,7 @@ test("billing: Stripe checkout opens in test mode", async ({ page }) => {
   await logIn(page, user);
   await page.goto("/billing");
   await expectNoA11yViolations(page);
-  await page.getByRole("button", { name: "Choose Starter" }).click();
+  await page.getByRole("button", { name: /^Pro monthly/ }).click();
   await expect(page).toHaveURL(/checkout\.stripe\.com/, { timeout: 30_000 });
 });
 

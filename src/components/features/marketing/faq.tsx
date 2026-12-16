@@ -34,8 +34,12 @@ export const PRODUCT_FAQ: FaqItem[] = [
 /** Billing questions for the pricing page; they match the Terms (T27). */
 export const PRICING_FAQ: FaqItem[] = [
   {
+    q: "Why are prices different in India?",
+    a: "Visitors in India see prices in rupees, with GST included; everyone else sees US dollars. You can switch between the two on the pricing page.",
+  },
+  {
     q: "Is there a free plan?",
-    a: "Yes. The free plan covers your profile, resume and LinkedIn import, ATS checks, a few job refreshes, tailored applications and drafts. Sending email needs a paid plan.",
+    a: "Yes, and it lets you try everything: your profile, resume and LinkedIn import, ATS checks, job refreshes, tailored applications, outreach drafts, startup leads and up to 10 real emails a month (2 a day) from your own Gmail. Pro and Max raise the monthly limits.",
   },
   {
     q: "What happens when I reach a limit?",
@@ -43,7 +47,7 @@ export const PRICING_FAQ: FaqItem[] = [
   },
   {
     q: "Can I cancel?",
-    a: "Yes, at any time in Billing. Your plan stays active until the end of the month you have paid for.",
+    a: "Yes, at any time in Billing. Your plan stays active until the end of the period you have paid for: the month, or the 3 months of a 3-month pack.",
   },
   {
     q: "What if a payment fails?",

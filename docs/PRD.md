@@ -324,17 +324,17 @@ There is one role: **user**. A user can only read and write their own data. Shar
 | See other users' data | Never |
 | Read raw Gmail tokens | Never |
 
-## 9. Plans and pricing (placeholders)
+## 9. Plans and pricing
 
-Prices and limits are NOT decided. The app reads them from `src/config/plans.ts`.
+Decided on 2026-12-16 (D-062). The app reads prices and limits from `src/config/plans.ts`; Stripe holds the Price objects. Visitors in India see rupees (GST included); everyone else sees US dollars. Each paid plan is billed monthly or as a 3-month pack.
 
-| Plan | Price | Intended contents (placeholder limits) |
-|---|---|---|
-| Free | $0 | Profile, resume and LinkedIn import, ATS check, limited job feed refreshes, a few tailored applications per month, a few outreach drafts, no sending |
-| Starter | TBD | More refreshes and tailored applications, outreach sending with a low daily cap |
-| Pro | TBD | Highest limits and daily caps, priority features |
+| Plan | India | International | Job refreshes | Tailored applications | Outreach drafts | Emails sent (daily cap) | Startup leads | ATS checks |
+|---|---|---|---|---|---|---|---|---|
+| Free | ₹0 | $0 | 12 | 6 | 8 | 10 (2) | 8 | 3 |
+| Pro | ₹399/month, ₹999 for 3 months | $9/month, $24 for 3 months | 60 | 40 | 60 | 150 (10) | 30 | 40 |
+| Max | ₹799/month, ₹1,999 for 3 months | $24/month, $59 for 3 months | 200 | 150 | 300 | 600 (25) | 150 | 150 |
 
-Open decision: subscription versus one-time packs.
+Limits are per calendar month (UTC). Free lets a user try every feature, including a few real emails from their own Gmail, so they can see a founder reply before paying. Cost per user at these limits is recorded in `Memory.md` (D-062).
 
 ## 10. Success metrics
 
@@ -381,7 +381,7 @@ Backdoor (founder outreach), NextGenApply and Scale.jobs (human-assisted applica
 1. Final name check: domain, trademark, app stores for "Doorstep".
 2. Which public job APIs and ATS endpoints to use first, and their terms.
 3. Which email-finder provider to use and its cost per lookup.
-4. Pricing, limits, and subscription versus packs.
+4. Pricing, limits, and subscription versus packs. Decided 2026-12-16 (D-062): Free, Pro and Max, monthly or 3-month packs, rupees in India and dollars elsewhere; see section 9.
 5. Hosting choice for the Next.js app and where the scraper worker runs.
 6. Transactional email provider for notifications.
 7. Scraping decisions per source (record in `Memory.md`), and whether to use a licensed data provider instead.

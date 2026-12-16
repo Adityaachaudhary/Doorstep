@@ -12,7 +12,7 @@ import {
   type SubscriptionUpdate,
 } from "@/lib/billing/subscription";
 
-const PRICES = { starter: "price_starter", pro: "price_pro" };
+const PRICES = { pro_inr_month: "price_pro", max_usd_quarter: "price_max_q", max_inr_month: "price_max" };
 const WEBHOOK_SECRET = "whsec_test_secret";
 
 const env = {
@@ -52,9 +52,12 @@ function event(type: string, object: Record<string, unknown>, id = "evt_1"): Str
 
 describe("price and plan mapping", () => {
   it("maps plans to prices and back", () => {
-    expect(priceForPlan("starter", PRICES)).toBe("price_starter");
-    expect(priceForPlan("pro", {})).toBeNull();
+    expect(priceForPlan("pro", "inr", "month", PRICES)).toBe("price_pro");
+    expect(priceForPlan("pro", "usd", "month", PRICES)).toBeNull();
     expect(planForPrice("price_pro", PRICES)).toBe("pro");
+    // Any currency or period of a plan maps back to that plan.
+    expect(planForPrice("price_max_q", PRICES)).toBe("max");
+    expect(planForPrice("price_unknown", PRICES)).toBe("free");
     expect(planForPrice("price_other", PRICES)).toBe("free");
     expect(planForPrice(null, PRICES)).toBe("free");
   });
@@ -69,8 +72,8 @@ describe("price and plan mapping", () => {
   });
 
   it("gives paid limits only while active or trialing", () => {
-    expect(effectivePlan("pro", "active")).toBe("pro");
-    expect(effectivePlan("starter", "trialing")).toBe("starter");
+    expect(effectivePlan("max", "active")).toBe("max");
+    expect(effectivePlan("pro", "trialing")).toBe("pro");
     expect(effectivePlan("pro", "past_due")).toBe("free");
     expect(effectivePlan("pro", "canceled")).toBe("free");
     expect(effectivePlan("pro", null)).toBe("free");
@@ -97,11 +100,11 @@ describe("subscriptionUpdate", () => {
   it("accepts an expanded customer and a missing period end", () => {
     const update = subscriptionUpdate(
       { id: "e", type: "t" },
-      sub({ customer: { id: "cus_2" }, items: { data: [{ price: { id: "price_starter" } }] } }),
+      sub({ customer: { id: "cus_2" }, items: { data: [{ price: { id: "price_max" } }] } }),
       PRICES,
     );
     expect(update?.customerId).toBe("cus_2");
-    expect(update?.plan).toBe("starter");
+    expect(update?.plan).toBe("max");
     expect(update?.periodEnd).toBeNull();
   });
 });
@@ -221,5 +224,50 @@ describe("POST /api/webhooks/stripe", () => {
     retrieve.mockReset().mockResolvedValue(sub());
     const res = await POST(request(payload, sign(payload)));
     expect(res.status).toBe(500);
+  });
+});
+
+describe("plans, prices and currencies (D-062)", () => {
+  it("has the agreed Free limits and the prices in rupees and dollars", async () => {
+    const { PLANS } = await import("@/config/plans");
+    expect(PLANS.free.limits).toEqual({
+      job_searches: 12,
+      tailored_applications: 6,
+      drafts_generated: 8,
+      outreach_sent: 10,
+      ats_checks: 3,
+      leads_unlocked: 8,
+    });
+    expect(PLANS.free.maxDailySendCap).toBe(2);
+    expect(PLANS.pro.prices).toEqual({ inr: { month: 399, quarter: 999 }, usd: { month: 9, quarter: 24 } });
+    expect(PLANS.max.prices).toEqual({ inr: { month: 799, quarter: 1999 }, usd: { month: 24, quarter: 59 } });
+  });
+
+  it("every limit grows from Free to Pro to Max", async () => {
+    const { PLANS } = await import("@/config/plans");
+    for (const metric of Object.keys(PLANS.free.limits) as Array<keyof typeof PLANS.free.limits>) {
+      expect(PLANS.pro.limits[metric]!).toBeGreaterThan(PLANS.free.limits[metric]!);
+      expect(PLANS.max.limits[metric]!).toBeGreaterThan(PLANS.pro.limits[metric]!);
+    }
+  });
+
+  it("shows rupees in India and dollars elsewhere", async () => {
+    const { currencyForCountry, formatPrice, parseCurrency } = await import("@/config/plans");
+    expect(currencyForCountry("IN")).toBe("inr");
+    expect(currencyForCountry("in")).toBe("inr");
+    expect(currencyForCountry("US")).toBe("usd");
+    expect(currencyForCountry(null)).toBe("usd");
+    expect(parseCurrency("inr")).toBe("inr");
+    expect(parseCurrency("eur")).toBeNull();
+    expect(formatPrice(1999, "inr")).toBe("₹1,999");
+    expect(formatPrice(24, "usd")).toBe("$24");
+  });
+
+  it("names each price setting and lists only the periods that have a price", async () => {
+    const { offeredIntervals, priceEnvName } = await import("@/lib/billing/subscription");
+    expect(priceEnvName("max", "inr", "quarter")).toBe("STRIPE_PRICE_MAX_INR_QUARTER");
+    expect(offeredIntervals("max", "inr", PRICES)).toEqual(["month"]);
+    expect(offeredIntervals("max", "usd", PRICES)).toEqual(["quarter"]);
+    expect(offeredIntervals("pro", "usd", PRICES)).toEqual([]);
   });
 });

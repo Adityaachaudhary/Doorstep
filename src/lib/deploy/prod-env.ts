@@ -97,9 +97,16 @@ export function checkProductionEnv(env: EnvInput): EnvFinding[] {
   const webhookSecret = required("STRIPE_WEBHOOK_SECRET");
   if (webhookSecret && !webhookSecret.startsWith("whsec_"))
     error("STRIPE_WEBHOOK_SECRET", "is not a webhook signing secret");
-  for (const name of ["STRIPE_PRICE_STARTER", "STRIPE_PRICE_PRO"]) {
-    const price = required(name);
-    if (price && !price.startsWith("price_")) error(name, "is not a Stripe Price id");
+  // Monthly prices of both plans in both currencies are required (D-062); 3-month packs are optional.
+  for (const plan of ["PRO", "MAX"]) {
+    for (const currency of ["INR", "USD"]) {
+      for (const interval of ["MONTH", "QUARTER"]) {
+        const name = `STRIPE_PRICE_${plan}_${currency}_${interval}`;
+        const price = interval === "MONTH" ? required(name) : value(env, name);
+        if (price && !price.startsWith("price_")) error(name, "is not a Stripe Price id");
+        if (!price && interval === "QUARTER") warn(name, "is not set: the 3-month pack is not offered");
+      }
+    }
   }
   const publishable = value(env, "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY");
   if (publishable && !publishable.startsWith("pk_live_"))

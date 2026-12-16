@@ -1,6 +1,6 @@
 /** Domain types that mirror docs/DATABASE.md. Replace with generated types (`pnpm db:types`) when a Supabase project is linked. */
 
-export type PlanTier = "free" | "starter" | "pro";
+export type PlanTier = "free" | "pro" | "max";
 export type WorkMode = "remote" | "hybrid" | "onsite";
 export type JobType = "full_time" | "part_time" | "internship" | "contract";
 export type ExperienceLevel = "student" | "entry" | "mid" | "senior";

@@ -21,7 +21,7 @@
 
 | Enum | Values |
 |---|---|
-| `plan_tier` | `free`, `starter`, `pro` (placeholders) |
+| `plan_tier` | `free`, `pro`, `max` (renamed from `free`, `starter`, `pro` by migration 0026, D-062) |
 | `subscription_status` | `active`, `trialing`, `past_due`, `canceled`, `incomplete` |
 | `work_mode` | `remote`, `hybrid`, `onsite` |
 | `job_type` | `full_time`, `part_time`, `internship`, `contract` |
@@ -344,7 +344,7 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | Column | Type | Notes |
 |---|---|---|
 | user_id | uuid FK | |
-| metric | text | `job_searches`, `tailored_applications`, `drafts_generated`, `outreach_sent`, `ats_checks` |
+| metric | text | `job_searches`, `tailored_applications`, `drafts_generated`, `outreach_sent`, `ats_checks`, `leads_unlocked` (migration 0026) |
 | period_start | date | start of the billing or calendar month |
 | count | int | |
 | PK | (user_id, metric, period_start) | |
