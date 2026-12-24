@@ -70,3 +70,25 @@ export function LandingContent({ currency }: { currency: Currency }) {
     </>
   );
 }
+
+/** The closing call to action shared by the free resource and comparison pages (T44). */
+export function StartCta({ heading = "Let Doorstep find your next job" }: { heading?: string }) {
+  return (
+    <section aria-labelledby="start-cta-heading" className="mt-14 border-t border-line pt-10">
+      <h2 id="start-cta-heading" className="text-h3">
+        {heading}
+      </h2>
+      <div className="mt-6">
+        <TwoCategories />
+      </div>
+      <div className="mt-8 flex flex-wrap gap-3">
+        <Link href="/signup" className={cn(buttonVariants({ size: "lg" }))}>
+          Start free
+        </Link>
+        <Link href="/start" className={cn(buttonVariants({ variant: "secondary", size: "lg" }))}>
+          See jobs for you first
+        </Link>
+      </div>
+    </section>
+  );
+}

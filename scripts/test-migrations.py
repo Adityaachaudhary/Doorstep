@@ -2407,6 +2407,82 @@ def main():
     check("anon cannot read the sponsor records", expect_error("select * from public.sponsor_employers"))
     as_role("postgres")
 
+    # --- T44: free public tools (migration 0035)
+    check("migration 0035 can be run a second time",
+          not expect_error(open(os.path.join(ROOT, "supabase", "migrations", "0035_public_tools.sql")).read()))
+    h1, h2 = "a" * 64, "b" * 64
+
+    def use_tool(h, limit=3, hours=24, tool="ats_check"):
+        cur.execute("select public.use_public_tool(%s, %s, %s, %s)", (tool, h, limit, hours))
+        return cur.fetchone()[0]
+
+    check("each use returns the uses left", [use_tool(h1), use_tool(h1), use_tool(h1)] == [2, 1, 0])
+    check("a fourth use in the window is refused", expect_error("select public.use_public_tool('ats_check', %s, 3, 24)", (h1,)))
+    cur.execute("select count(*) from public.public_tool_uses where ip_hash = %s", (h1,))
+    check("a refused use is not recorded", cur.fetchone()[0] == 3)
+    check("another address has its own limit", use_tool(h2) == 2)
+    check("another tool has its own limit", use_tool(h1, tool="other_tool") == 2)
+    cur.execute("update public.public_tool_uses set created_at = now() - interval '25 hours' where ip_hash = %s and tool = 'ats_check'", (h1,))
+    check("uses older than the window no longer count", use_tool(h1) == 2)
+    cur.execute("update public.public_tool_uses set created_at = now() - interval '3 days' where ip_hash = %s", (h2,))
+    use_tool(h1, tool="other_tool")
+    cur.execute("select count(*) from public.public_tool_uses where ip_hash = %s", (h2,))
+    check("uses older than two days are deleted", cur.fetchone()[0] == 0)
+    check("a raw address is refused", expect_error("select public.use_public_tool('ats_check', '203.0.113.9', 3, 24)"))
+    check("a bad tool name is refused", expect_error("select public.use_public_tool('ATS check', %s, 3, 24)", (h1,)))
+
+    def add_board(ats, token, name, domain, country, status="active"):
+        cur.execute("""insert into public.company_boards (ats, token, company_name, domain, country, status)
+                       values (%s,%s,%s,%s,%s,%s)""", (ats, token, name, domain, country, status))
+
+    def hl_job(company_id, source, posted_ago="1 day", active=True):
+        nonlocal_key = f"hl-{source}-{company_id}-{posted_ago}-{active}-{uuid.uuid4().hex[:6]}"
+        cur.execute("""insert into public.jobs (source, source_kind, source_job_id, company_id, company_name, title,
+                       apply_url, dedupe_hash, is_active, posted_at)
+                       values (%s,'api',%s,%s,'co','Engineer','https://x.example',%s,%s, now() - %s::interval)""",
+                    (source, nonlocal_key, company_id, nonlocal_key, active, posted_ago))
+
+    alpha = add_company("Alpha Hiring", "hl-alpha-t44.io")
+    beta = add_company("Beta Hiring", "hl-beta-t44.io")
+    gamma = add_company("Gamma Paused", "hl-gamma-t44.io")
+    delta = add_company("Delta Test", "hl-delta-t44.test")
+    add_board("greenhouse", "hl-alpha-t44", "Alpha Hiring", "hl-alpha-t44.io", "IN")
+    add_board("lever", "hl-beta-t44", "Beta Hiring", "hl-beta-t44.io", "GB")
+    add_board("greenhouse", "hl-gamma-t44", "Gamma Paused", "hl-gamma-t44.io", "IN", status="paused")
+    add_board("greenhouse", "hl-delta-t44", "Delta Test", "hl-delta-t44.test", "IN")
+    for _ in range(3):
+        hl_job(alpha, "greenhouse")
+    hl_job(alpha, "greenhouse", posted_ago="20 days")
+    hl_job(alpha, "greenhouse", active=False)
+    hl_job(alpha, "lever")
+    hl_job(beta, "lever", posted_ago="2 days")
+    hl_job(gamma, "greenhouse")
+    hl_job(delta, "greenhouse")
+
+    def hiring(ats=None, country=None, days=7):
+        cur.execute("select * from public.hiring_list(%s, %s, %s, 200)", (ats, country, days))
+        cols = [d[0] for d in cur.description]
+        return cols, [r for r in cur.fetchall() if r[0] in ("Alpha Hiring", "Beta Hiring", "Gamma Paused", "Delta Test")]
+
+    cols, rows = hiring()
+    check("the list has names, sites, boards, countries and counts only",
+          cols == ["company_name", "website", "ats", "country", "job_count"])
+    check("active jobs on the company's own board this week are counted",
+          ("Alpha Hiring", "https://hl-alpha-t44.io", "greenhouse", "IN", 3) in rows and ("Beta Hiring", "https://hl-beta-t44.io", "lever", "GB", 1) in rows)
+    check("paused boards and platform domains are left out", {r[0] for r in rows} == {"Alpha Hiring", "Beta Hiring"})
+    check("the list can be one board", {r[0] for r in hiring(ats="lever")[1]} == {"Beta Hiring"})
+    check("the list can be one country", {r[0] for r in hiring(country="in")[1]} == {"Alpha Hiring"})
+    check("a longer window counts older jobs", [r[4] for r in hiring(ats="greenhouse", days=30)[1]] == [4])
+    as_role("authenticated", u1)
+    check("users cannot read tool uses", expect_error("select * from public.public_tool_uses"))
+    check("users cannot use a public tool directly", expect_error("select public.use_public_tool('ats_check', %s, 3, 24)", (h2,)))
+    check("users cannot read the hiring list directly", expect_error("select * from public.hiring_list(null, null, 7, 10)"))
+    as_role("anon")
+    check("anon cannot read tool uses", expect_error("select * from public.public_tool_uses"))
+    check("anon cannot use a public tool directly", expect_error("select public.use_public_tool('ats_check', %s, 3, 24)", (h2,)))
+    check("anon cannot read the hiring list directly", expect_error("select * from public.hiring_list(null, null, 7, 10)"))
+    as_role("postgres")
+
     conn.rollback()
     server.cleanup()
     print()

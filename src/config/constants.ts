@@ -43,6 +43,17 @@ export const PREVIEW = {
   cookieDays: 7,
 } as const;
 
+export const PUBLIC_ATS = {
+  /** Free public checks per network address per day (T44), counted in the database. */
+  perDay: 3,
+  /** In-memory limit per server instance, per minute. */
+  perMinute: 3,
+  /** Pasted resume text read, in characters. */
+  maxResumeChars: 20_000,
+  /** Pasted job description read, in characters. */
+  maxJobChars: 12_000,
+} as const;
+
 export const DIGEST = {
   /** Users claimed per send-digest call. */
   batch: 50,

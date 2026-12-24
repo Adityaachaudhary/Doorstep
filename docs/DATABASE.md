@@ -215,6 +215,16 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | recent_sends | timestamptz[] | sends by any user in the last 30 days (kept trimmed); counted by a trigger when an email becomes `sent` |
 | last_sent_at, updated_at | timestamptz | |
 
+**public_tool_uses** (T44, migration 0035: uses of the free public tools; service role only)
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint | identity |
+| tool | text | for example `ats_check` |
+| ip_hash | text | SHA-256 of the network address (hex), never the address |
+| created_at | timestamptz | rows older than 2 days are deleted by `use_public_tool` |
+
+`use_public_tool(tool, ip_hash, limit, window_hours)` records one use and returns the uses left, or raises `public_tool_limited`. `hiring_list(ats, country, days, limit)` returns company name, `https://<domain>`, board, country and the count of active jobs posted in the window, for active boards that are not platform domains; no contacts. Both are service role only (migration 0035).
+
 **sponsor_employers** (T43, migration 0034: public visa sponsorship records; service role only)
 | Column | Type | Notes |
 |---|---|---|
@@ -516,6 +526,7 @@ RLS is enabled on every table. Default deny. There is no admin policy anywhere.
 | recipient_load | none (service role only) | service role | service role | service role |
 | user_target_companies | own | service role (`add_target_companies`, daily limit) | service role | own |
 | user_writing_rules | own | own | own | own |
+| public_tool_uses | none (service role only) | service role (`use_public_tool`) | none | service role |
 | sponsor_employers | none (service role only) | service role (`import_sponsor_employers`) | service role | service role (`finish_sponsor_import`) |
 | notification_preferences | own (not the token) | service role (made with the candidate profile) | own (`digest_enabled` only) | none (cascade with the account) |
 | preview_requests | none (service role only) | service role (`preview_matches`) | service role | service role |

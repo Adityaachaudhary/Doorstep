@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { siteConfig } from "@/config/site";
 
-/** Marketing footer (task T28, design.md 5.3): product links (the header hides them below 640 px), legal, contact. */
+/** Marketing footer (task T28, design.md 5.3): product links (the header hides them below 640 px), free resources (T44), legal, contact. */
 export function MarketingFooter() {
   return (
     <footer className="mt-16 border-t border-line bg-surface">
@@ -22,6 +22,20 @@ export function MarketingFooter() {
             </Link>
             <Link href="/signup" className="hover:text-fg">
               Start free
+            </Link>
+          </nav>
+          <nav aria-label="Free resources" className="flex flex-col gap-2">
+            <Link href="/ats-checker" className="hover:text-fg">
+              ATS resume checker
+            </Link>
+            <Link href="/hiring" className="hover:text-fg">
+              Companies hiring
+            </Link>
+            <Link href="/cold-email-templates" className="hover:text-fg">
+              Cold email templates
+            </Link>
+            <Link href="/compare" className="hover:text-fg">
+              Compare
             </Link>
           </nav>
           <nav aria-label="Legal" className="flex flex-col gap-2">
