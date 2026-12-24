@@ -37,13 +37,30 @@ export function doorstepUserAgent(appUrl: string): string {
 
 /** GETs `url` and parses JSON. Throws SourceHttpError for non-2xx answers after any retries. */
 export async function getJson(source: string, url: string, opts: SourceHttpOptions): Promise<unknown> {
+  return get(source, url, opts, "application/json", (r) => r.json() as Promise<unknown>);
+}
+
+/** GETs `url` as text (RSS and Atom feeds, T38). Same timeout, retries and errors as getJson. */
+export async function getText(source: string, url: string, opts: SourceHttpOptions): Promise<string> {
+  return get(source, url, opts, "application/rss+xml, application/atom+xml, application/xml, text/xml", (r) =>
+    r.text(),
+  );
+}
+
+async function get<T>(
+  source: string,
+  url: string,
+  opts: SourceHttpOptions,
+  accept: string,
+  read: (response: Response) => Promise<T>,
+): Promise<T> {
   const doFetch = opts.fetchImpl ?? fetch;
   return withRetry(
     () =>
       withTimeout(opts.timeoutMs ?? JOB_SOURCES.timeoutMs, async (signal) => {
         const response = await doFetch(url, {
           method: "GET",
-          headers: { Accept: "application/json", "User-Agent": opts.userAgent },
+          headers: { Accept: accept, "User-Agent": opts.userAgent },
           signal,
         });
         if (!response.ok) {
@@ -51,7 +68,7 @@ export async function getJson(source: string, url: string, opts: SourceHttpOptio
           await response.text().catch(() => "");
           throw new SourceHttpError(response.status, source);
         }
-        return (await response.json()) as unknown;
+        return read(response);
       }),
     {
       maxTries: opts.maxTries ?? JOB_SOURCES.maxTries,

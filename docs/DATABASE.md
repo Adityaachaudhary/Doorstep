@@ -523,6 +523,8 @@ All functions below (except the two triggers) are executable by the **service ro
 
 `public.user_feed` (migration 0009) joins `job_matches` and `jobs` for active jobs and is created with `security_invoker = true`, so RLS still applies. The jobs feed queries this one flat view to filter, search (`search_vector`) and sort. Users can select from it; `anon` cannot.
 
+- Signal feeds (migration 0030, service role only): `ingest_company_leads(leads jsonb)` takes feed signals (company name, optional domain, kind, date, one-line summary, https link, source, details). A signal with a domain finds or creates the company by its lowercase domain; one without a domain attaches only to the single known company with exactly that name (case ignored) and never creates one. Each is saved through `upsert_company_lead`, so a company has one lead with its newest signal whichever feed sent it. A malformed signal (bad domain, no date, a non-http link) is skipped and counted, never fatal. Returns (saved, skipped). Index `companies_lower_name_idx` on `lower(name)`.
+
 ## 8. Retention and deletion
 
 - Account deletion: cancel any Stripe subscription (delete the Stripe customer; stop if that fails), delete storage objects, revoke the Gmail token, then delete the auth user (cascade removes rows). Keep only a minimal audit record without personal data (`action = account_deleted`, `entity_id = redacted`, `actor_id` null, flags only in `meta`); earlier audit rows of the user get `actor_id` null. Checked by `scripts/test-migrations.py`: no row with the user's id is left in any table.

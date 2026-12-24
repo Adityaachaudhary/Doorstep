@@ -1973,6 +1973,60 @@ def main():
     check("the follow-up keeps the lead", cur.fetchone() == (None, quiet_lead))
     as_role("postgres")
 
+    # --- T38: signal feeds (migration 0030)
+    check("migration 0030 can be run a second time",
+          not expect_error(open(os.path.join(ROOT, "supabase", "migrations", "0030_lead_feeds.sql")).read()))
+
+    def feed_signal(name, domain, date, summary="Raised a $3M seed round", url="https://news.example/f", source="yc", kind="funding"):
+        row = {"company_name": name, "signal_kind": kind, "signal_date": date, "signal_summary": summary,
+               "source_url": url, "source": source, "tags": ["fintech"], "founders": []}
+        if domain is not None:
+            row["domain"] = domain
+        return row
+
+    def ingest(rows):
+        cur.execute("select saved, skipped from public.ingest_company_leads(%s::jsonb)", (json.dumps(rows),))
+        return cur.fetchone()
+
+    today = datetime.date.today()
+    d = lambda n: (today - datetime.timedelta(days=n)).isoformat()
+    check("a new domain creates the company and its lead",
+          ingest([feed_signal("Sigfeed", "Sigfeed.test", d(10), source="yc", kind="yc_batch",
+                              summary="In Y Combinator's Fall 2026 batch and hiring")]) == (1, 0))
+    cur.execute("select co.name, l.signal_kind from public.company_leads l join public.companies co on co.id = l.company_id where co.domain = 'sigfeed.test'")
+    check("the company is stored with a lowercase domain", cur.fetchone() == ("Sigfeed", "yc_batch"))
+    check("the same company from a second feed is one lead",
+          ingest([feed_signal("Sigfeed Inc", "sigfeed.test", d(2), source="hn", kind="hiring_post",
+                              summary="A founder posted on Hacker News")]) == (1, 0))
+    cur.execute("select count(*), max(l.source), max(l.signal_kind) from public.company_leads l join public.companies co on co.id = l.company_id where co.domain = 'sigfeed.test'")
+    check("the newer signal wins", cur.fetchone() == (1, "hn", "hiring_post"))
+    cur.execute("select count(*) from public.companies where domain = 'sigfeed.test'")
+    check("no second company is created", cur.fetchone()[0] == 1)
+    ingest([feed_signal("Sigfeed", "sigfeed.test", d(30), source="yc")])
+    cur.execute("select l.source from public.company_leads l join public.companies co on co.id = l.company_id where co.domain = 'sigfeed.test'")
+    check("an older signal from another feed does not replace a newer one", cur.fetchone()[0] == "hn")
+    check("a headline without a domain attaches to the one company with that name",
+          ingest([feed_signal("sigfeed", None, d(1), source="news:inc42", url="https://news.example/sigfeed")]) == (1, 0))
+    cur.execute("select l.source from public.company_leads l join public.companies co on co.id = l.company_id where co.domain = 'sigfeed.test'")
+    check("the news signal is now the lead's signal", cur.fetchone()[0] == "news:inc42")
+    check("an unknown name without a domain is skipped", ingest([feed_signal("Nobody Knows", None, d(1))]) == (0, 1))
+    add_company("Twin", "twin-one.test")
+    add_company("Twin", "twin-two.test")
+    check("an ambiguous name without a domain is skipped", ingest([feed_signal("twin", None, d(1))]) == (0, 1))
+    cur.execute("select count(*) from public.companies where name = 'Nobody Knows'")
+    check("a name-only signal never creates a company", cur.fetchone()[0] == 0)
+    check("a bad domain is skipped", ingest([feed_signal("Bad", "not a domain", d(1))]) == (0, 1))
+    check("a bad row is skipped without failing the batch",
+          ingest([feed_signal("Nolink", "nolink.test", d(1), url="ftp://x"),
+                  feed_signal("Nodate", "nodate.test", "not-a-date"),
+                  feed_signal("Fine", "fine.test", d(1))]) == (1, 2))
+    cur.execute("select count(*) from public.company_leads l join public.companies co on co.id = l.company_id where co.domain in ('nolink.test','nodate.test')")
+    check("skipped rows leave no lead", cur.fetchone()[0] == 0)
+    for role in ("anon", "authenticated"):
+        as_role(role)
+        check(f"{role} cannot run ingest_company_leads", expect_error("select * from public.ingest_company_leads('[]'::jsonb)"))
+    as_role("postgres")
+
     conn.rollback()
     server.cleanup()
     print()

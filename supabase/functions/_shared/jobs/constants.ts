@@ -77,6 +77,14 @@ export const LEADS = {
   busyRecipientSends: 3,
   /** ...and never offered from here. */
   hiddenRecipientSends: 6,
+  /** Signal feeds (T38): signals saved per database call. */
+  feedChunkSize: 100,
+  /** Hacker News "Who is hiring?" comment pages read per refresh (500 comments a page). */
+  hnMaxPages: 2,
+  /** Items read from one news feed per refresh. */
+  newsMaxItems: 60,
+  /** Product Hunt posts read per refresh. */
+  productHuntPosts: 30,
   /** Points taken off a lead whose least-contacted person is busy. */
   busyPenalty: 15,
 } as const;

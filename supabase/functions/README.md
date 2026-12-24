@@ -43,3 +43,12 @@ from the registry and falls back to `src/config/job-boards.ts` when it cannot.
 the follow-up is a fixed short note), optional `SENTRY_DSN`; deploy with `--no-verify-jwt` and schedule every 15
 minutes. It only writes drafts; `send-outreach` sends them after the user approves. Needs migration 0028, and
 `send-outreach` must be redeployed with it (the send claim returns thread headers now).
+
+Company leads (T37) need migration 0029, then a redeploy of `run-job-search` (it matches leads in every run) and
+`lookup-contacts` (its claim now includes companies with a recent lead).
+
+`refresh-leads` (T38) is built: secrets `CRON_SECRET`, `APP_URL`, `LEAD_FEEDS_ENABLED` (for example `yc,hn`; empty
+means nothing runs), optional `LEAD_NEWS_SITES`, `PRODUCT_HUNT_TOKEN` and `SENTRY_DSN`; deploy with
+`--no-verify-jwt` and schedule once a day. Needs migrations 0029 and 0030. A feed whose recorded terms do not allow
+Doorstep's use never runs even when listed: today that is the news sites (Inc42, Entrackr) and Product Hunt, which
+need written permission first (see `src/lib/leads/feeds` and `docs/Memory.md`).

@@ -51,6 +51,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T30 | Not started | Needs a per-site approval with legal advice in Memory.md section 4 |
 | T36 | Done (code) | 2026-12-24: `HunterEmailFinder` (one Domain Search with `provenance=found`, order founder, leader, hiring, generic careers inbox; Email Verifier in that order until one is valid, at most 3; accept-all is risky; inferred addresses never used), `EMAIL_FINDER_PROVIDER=hunter` with `HUNTER_API_KEY`, credits counted in the run summary, "Found on" in the draft editor. Migration 0027 (`contacts.role_kind`, `verified_at`, `found_from`). Not yet run against the live API (needs the founder's key) |
 | T39 | Step 1 done (code) | 2026-12-24: follow-up drafts at 4 and 8 days in the same Gmail thread (own Message-ID, In-Reply-To, References), Mark as replied and Mark as bounced, Replied filter and reply rate, Settings toggle. Migration 0028, `schedule-followups` Edge Function (D-064). Step 2 (reading Gmail) later |
+| T38 | Done (code) | 2026-12-24: signal feeds in the `refresh-leads` Edge Function (daily): YC directory (batch and founders where listed), Hacker News "Who is hiring?" posts written by founders, funding news (RSS headlines) and Product Hunt launches. Each feed records its terms; news sites and Product Hunt stay off because their terms need written permission. Signals older than 60 days are dropped; the same company from two feeds is one lead. Migration 0030 (D-066) |
 | T37 | Done (code) | 2026-12-24: company leads (one per company, newest dated and linked signal), lead matches scored in each job search, "Companies with news, no job posted" on the Outreach tab, Write email for a lead (counts a startup lead and a draft; the email opens with the dated signal and never claims an open role), `recipient_load` (hashed recipients, ranked lower at 3 sends in 30 days, hidden at 6), lead companies looked up for contacts, follow-ups for lead emails. Migration 0029 (D-065). Nothing fills leads until T38 |
 
 ---
@@ -341,7 +342,8 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Signals with dates: each lead shows why it is there ("raised a Series A on 12 Dec") with a link; the draft prompt opens with that signal.
 - Acceptance: a user can draft, approve and send an email for a lead exactly as for a job; opt-out, caps and approval rules unchanged; no lead is shown without a dated, linked signal.
 
-### [ ] T38. Signal feeds for leads (M per feed)
+### [x] T38. Signal feeds for leads (M per feed)
+- Done in code 2026-12-24 (D-066; migration 0030 written and checked locally, not yet on the hosted project). Running now: YC and HN once `LEAD_FEEDS_ENABLED=yc,hn` is set. Built but off: Inc42, Entrackr (their terms forbid automated or commercial use without written consent) and Product Hunt (its API forbids commercial use without permission).
 - Depends on: T37
 - Deliverables: YC directory (hiring companies, batch as the signal, founder names), HN "Who is hiring?" posts written by founders, Indian startup funding news (daily roundups; read each site's terms first and record them in `Memory.md`), Product Hunt launches through its API.
 - Acceptance: each feed records its terms; signals older than 60 days are not shown; the same company from two feeds is one lead.
