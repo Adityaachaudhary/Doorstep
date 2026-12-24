@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { PreferencesForm } from "@/components/features/onboarding/preferences-form";
 import { ONBOARDING_STEPS, Stepper } from "@/components/features/onboarding/stepper";
@@ -8,6 +9,8 @@ import { ProfileReviewSection } from "@/components/features/onboarding/profile-r
 import { ResumeSection } from "@/components/features/resume/resume-section";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
+import { PREVIEW } from "@/config/constants";
+import { answersToPreferences, decodeAnswers } from "@/lib/preview/quiz";
 import { cn } from "@/lib/utils";
 import { requireUser } from "@/server/services/auth";
 import { loadSearchOverview } from "@/server/services/job-search";
@@ -26,6 +29,12 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
     parsed >= 1 && parsed <= ONBOARDING_STEPS.length ? parsed : (status.nextStep ?? ONBOARDING_STEPS.length);
 
   const searchOverview = step === 5 ? await loadSearchOverview(user.id) : null;
+  // Answers from the public /start quiz (T42) fill step 1 until the user has saved preferences of their own.
+  const quiz =
+    step === 1 && !profile?.target_roles?.length
+      ? decodeAnswers((await cookies()).get(PREVIEW.cookieName)?.value)
+      : null;
+  const fromQuiz = quiz ? answersToPreferences(quiz) : null;
 
   return (
     <>
@@ -37,11 +46,11 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
       {step === 1 ? (
         <PreferencesForm
           defaults={{
-            targetRoles: profile?.target_roles ?? [],
-            targetLocations: profile?.target_locations ?? [],
-            workModes: profile?.work_modes ?? [],
+            targetRoles: fromQuiz?.targetRoles ?? profile?.target_roles ?? [],
+            targetLocations: fromQuiz?.targetLocations ?? profile?.target_locations ?? [],
+            workModes: fromQuiz?.workModes ?? profile?.work_modes ?? [],
             jobTypes: profile?.job_types ?? [],
-            experienceLevel: profile?.experience_level ?? undefined,
+            experienceLevel: fromQuiz?.experienceLevel ?? profile?.experience_level ?? undefined,
             workAuthorization: profile?.work_authorization ?? "",
           }}
         />

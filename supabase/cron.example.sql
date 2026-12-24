@@ -40,5 +40,8 @@ $$);
 select cron.schedule('refresh-leads',       '41 3 * * *', $$select public.invoke_edge_function('refresh-leads')$$);
 -- schedule-followups (T39) writes due follow-ups as drafts for the user to approve; it never sends.
 select cron.schedule('schedule-followups',  '*/15 * * * *', $$select public.invoke_edge_function('schedule-followups')$$);
+-- send-digest (T42) emails each user the jobs matched since their last digest, once a day (08:30 in India).
+-- It sends nothing until a transactional email provider is approved and its secrets are set.
+select cron.schedule('send-digest',         '0 3 * * *', $$select public.invoke_edge_function('send-digest')$$);
 -- ops-alerts (T32) posts failed background work to ALERT_WEBHOOK_URL.
 select cron.schedule('ops-alerts',          '*/15 * * * *', $$select public.invoke_edge_function('ops-alerts')$$);

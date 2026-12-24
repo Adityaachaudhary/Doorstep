@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import { PREVIEW } from "@/config/constants";
 import { isSupabaseConfigured } from "@/config/env";
 import { fail, ok, toFailure, type ActionResult } from "@/lib/errors";
 import { logger } from "@/lib/logger";
@@ -47,6 +49,8 @@ export async function savePreferencesAction(input: unknown): Promise<ActionResul
       return fail("NOT_FOUND", "Your profile could not be found. Log out, log in again, and retry.");
     }
 
+    // The /start quiz answers (T42) have done their job once preferences are saved.
+    (await cookies()).delete(PREVIEW.cookieName);
     // Preferences feed the search profile, so a confirmed one is rebuilt (task T10).
     await refreshSearchProfile(user.id);
     revalidatePath("/onboarding");

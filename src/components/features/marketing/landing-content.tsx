@@ -28,6 +28,13 @@ export function LandingContent({ currency }: { currency: Currency }) {
               See how it works
             </Link>
           </div>
+          <p className="mt-4 text-body-sm text-fg-muted">
+            Not ready to sign up?{" "}
+            <Link href="/start" className="text-primary underline underline-offset-4">
+              Answer five questions and see jobs for you
+            </Link>
+            .
+          </p>
         </div>
         <ProductExcerpt />
       </section>

@@ -66,6 +66,7 @@ describe("export", () => {
       "lead_matches",
       "user_target_companies",
       "user_writing_rules",
+      "notification_preferences",
       "job_search_runs",
       "direct_applications",
       "outreach_messages",

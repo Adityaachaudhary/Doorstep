@@ -214,6 +214,22 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | recent_sends | timestamptz[] | sends by any user in the last 30 days (kept trimmed); counted by a trigger when an email becomes `sent` |
 | last_sent_at, updated_at | timestamptz | |
 
+**notification_preferences** (T42, migration 0033: one row per user, made with the candidate profile)
+| Column | Type | Notes |
+|---|---|---|
+| user_id | uuid PK, FK | |
+| digest_enabled | boolean | default true; the user can change only this column |
+| digest_last_sent_at | timestamptz null | set when `claim_digests` picks the user |
+| unsubscribe_token | uuid unique | in the digest's unsubscribe link; not readable by the user's browser (column grant) |
+| updated_at | timestamptz | |
+
+**preview_requests** (T42, migration 0033: per-address count for the public preview; service role only)
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint PK | |
+| ip_hash | text | SHA-256 hex of the network address; the address is never stored |
+| created_at | timestamptz | rows older than a day are deleted by `preview_matches` |
+
 **user_writing_rules** (T41, migration 0032: the user's own rules for drafts)
 | Column | Type | Notes |
 |---|---|---|
@@ -485,6 +501,8 @@ RLS is enabled on every table. Default deny. There is no admin policy anywhere.
 | recipient_load | none (service role only) | service role | service role | service role |
 | user_target_companies | own | service role (`add_target_companies`, daily limit) | service role | own |
 | user_writing_rules | own | own | own | own |
+| notification_preferences | own (not the token) | service role (made with the candidate profile) | own (`digest_enabled` only) | none (cascade with the account) |
+| preview_requests | none (service role only) | service role (`preview_matches`) | service role | service role |
 | job_search_runs | own | own, through a function that checks plan limits | service role | none |
 | job_sync_runs, job_sync_state, job_query_cache, contact_lookup_usage, company_boards, company_candidates | none (service role only) | service role | service role | none |
 | direct_applications | own | own (through a function that checks plan limits and creates status `preparing`) | own: edit content while `ready_for_review`, approve, mark applied, cancel (through functions that validate transitions) | own while not `applied` |

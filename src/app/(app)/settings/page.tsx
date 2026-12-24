@@ -3,6 +3,7 @@ import { format } from "date-fns";
 import { Notice } from "@/components/features/notice";
 import { DeleteAccountButton, NameForm, PasswordForm } from "@/components/features/settings/account-forms";
 import { FollowupsToggle } from "@/components/features/settings/followups-toggle";
+import { DigestToggle } from "@/components/features/settings/digest-toggle";
 import { WritingSettings } from "@/components/features/settings/writing-settings";
 import { GmailDisconnectButton } from "@/components/features/settings/gmail-disconnect";
 import { buttonVariants } from "@/components/ui/button";
@@ -16,6 +17,7 @@ import { getAccountInfo } from "@/server/services/account";
 import { requireUser } from "@/server/services/auth";
 import { getGmailConnection } from "@/server/services/gmail";
 import { getFollowupsEnabled } from "@/server/services/outreach";
+import { getDigestEnabled } from "@/server/services/digest-settings";
 import { getAttachResume, listWritingRules } from "@/server/services/writing-rules";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -23,14 +25,16 @@ export const metadata: Metadata = { title: "Settings" };
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ gmail?: string }> }) {
   const user = await requireUser();
   const result = parseGmailResult((await searchParams).gmail);
-  const [gmail, gmailReady, account, followupsEnabled, attachResume, rules] = await Promise.all([
-    getGmailConnection(user.id),
-    isGmailConfigured(),
-    getAccountInfo(),
-    getFollowupsEnabled(user.id),
-    getAttachResume(user.id),
-    listWritingRules(user.id).catch(() => []),
-  ]);
+  const [gmail, gmailReady, account, followupsEnabled, attachResume, rules, digestEnabled] =
+    await Promise.all([
+      getGmailConnection(user.id),
+      isGmailConfigured(),
+      getAccountInfo(),
+      getFollowupsEnabled(user.id),
+      getAttachResume(user.id),
+      listWritingRules(user.id).catch(() => []),
+      getDigestEnabled(user.id),
+    ]);
   return (
     <>
       <PageHeader title="Settings" />
@@ -127,6 +131,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <Panel>
           <PanelHeader title="Writing" />
           <WritingSettings attachResume={attachResume} rules={rules} />
+        </Panel>
+        <Panel>
+          <PanelHeader title="Email from Doorstep" />
+          <DigestToggle enabled={digestEnabled} />
         </Panel>
         <Panel>
           <PanelHeader title="Your data" />

@@ -2212,6 +2212,108 @@ def main():
     check("anon cannot read writing rules", expect_error("select * from public.user_writing_rules"))
     as_role("postgres")
 
+    # --- T42: preview before sign-up and the daily digest (migration 0033)
+    check("migration 0033 can be run a second time",
+          not expect_error(open(os.path.join(ROOT, "supabase", "migrations", "0033_preview_digest.sql")).read()))
+    pco = add_company("Preview Co", "previewco.test")
+    pjobs = {}
+    for key, title, loc, country, mode, level, active in [
+        ("p1", "Zebrafish Curator", "Pune, India", "IN", "onsite", "entry", True),
+        ("p2", "Senior Zebrafish Curator", "Berlin", "DE", "remote", "senior", True),
+        ("p3", "Zebrafish Curator", "Bengaluru", "IN", "remote", None, True),
+        ("p4", "Zebrafish Curator", "Pune", "IN", "onsite", "entry", False),
+        ("p5", "Marine Biologist", "Pune", "IN", "onsite", "entry", True),
+    ]:
+        pjobs[key] = add_job("prev-" + key, pco, title, active=active)
+        cur.execute("update public.jobs set location = %s, country = %s, work_mode = %s, experience_level = %s, description = 'Care for zebrafish' where id = %s",
+                    (loc, country, mode, level, pjobs[key]))
+    for i in range(12):
+        jid = add_job(f"prev-bulk{i}", pco, "Zebrafish Keeper")
+        cur.execute("update public.jobs set country = 'US', location = 'Austin', work_mode = 'remote' where id = %s", (jid,))
+    ip1, ip2 = "a" * 64, "b" * 64
+
+    def preview(filters, ip=ip1, per_hour=10):
+        cur.execute("select * from public.preview_matches(%s::jsonb, %s, %s)", (json.dumps(filters), ip, per_hour))
+        return cur.fetchall(), [d[0] for d in cur.description]
+
+    rows, cols = preview({"role": "zebrafish curator", "level": "entry", "location": "Pune", "remote": "no", "region": "india"})
+    check("the preview returns only a few columns, no description, link or id",
+          cols == ["title", "company_name", "location", "work_mode", "experience_level", "posted_at"])
+    check("the preview matches role, level, place, office and India, and skips closed jobs",
+          [(r[0], r[2]) for r in rows] == [("Zebrafish Curator", "Pune, India")])
+    rows, _ = preview({"role": "zebrafish curator", "level": "entry", "remote": "yes", "region": "india"})
+    check("remote only, in India, with an unknown level allowed", [r[2] for r in rows] == ["Bengaluru"])
+    rows, _ = preview({"role": "zebrafish", "level": "mid", "remote": "any", "region": "abroad"})
+    check("abroad leaves India out and a preview has at most 10 jobs", len(rows) == 10 and all(r[2] != "Pune, India" for r in rows))
+    check("a role is required", expect_error("select * from public.preview_matches('{\"role\": \"x\"}'::jsonb, %s, 10)", (ip2,)))
+    check("a raw network address is refused", expect_error("select * from public.preview_matches('{\"role\": \"zebrafish\"}'::jsonb, '203.0.113.7', 10)"))
+    cur.execute("select count(*) from public.preview_requests where ip_hash = %s", (ip1,))
+    check("each preview is counted per address", cur.fetchone()[0] == 3)
+    for _ in range(2):
+        preview({"role": "zebrafish"}, ip=ip2, per_hour=2)
+    check("the hourly limit per address holds", expect_error("select * from public.preview_matches('{\"role\": \"zebrafish\"}'::jsonb, %s, 2)", (ip2,)))
+    check("another address is not limited", len(preview({"role": "zebrafish"}, ip="c" * 64, per_hour=2)[0]) > 0)
+    cur.execute("update public.preview_requests set created_at = now() - interval '2 days' where ip_hash = %s", ("c" * 64,))
+    preview({"role": "zebrafish"}, ip="d" * 64)
+    cur.execute("select count(*) from public.preview_requests where ip_hash = %s", ("c" * 64,))
+    check("counts older than a day are removed", cur.fetchone()[0] == 0)
+
+    # Notification preferences and the digest.
+    da, db_, dc = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+    cur.execute("insert into auth.users (id, email, raw_user_meta_data) values (%s,'da@x.io','{\"full_name\": \"Dana A\"}'), (%s,'db@x.io','{}'), (%s,'dc@x.io','{}')", (da, db_, dc))
+    cur.execute("select count(*) from public.notification_preferences where user_id in (%s, %s, %s) and digest_enabled", (da, db_, dc))
+    check("every new user gets notification preferences with the digest on", cur.fetchone()[0] == 3)
+    cur.execute("select count(*) from auth.users u where not exists (select 1 from public.notification_preferences n where n.user_id = u.id)")
+    check("every user has notification preferences", cur.fetchone()[0] == 0)
+    for i, key in enumerate(["p1", "p2", "p3"]):
+        cur.execute("insert into public.job_matches (user_id, job_id, score) values (%s, %s, %s)", (da, pjobs[key], 50 + i * 10))
+    cur.execute("insert into public.job_matches (user_id, job_id, score) values (%s, %s, 70)", (da, pjobs["p4"]))
+    cur.execute("insert into public.job_matches (user_id, job_id, score, matched_at) values (%s, %s, 70, now() - interval '3 days')", (db_, pjobs["p1"]))
+    cur.execute("insert into public.job_matches (user_id, job_id, score) values (%s, %s, 70)", (dc, pjobs["p1"]))
+    cur.execute("update public.notification_preferences set digest_enabled = false where user_id = %s", (dc,))
+    cur.execute("select user_id, email, full_name, total, jobs from public.claim_digests(500) where user_id in (%s, %s, %s)", (da, db_, dc))
+    claimed = cur.fetchall()
+    check("only a user with the digest on and new matches is claimed", [r[0] for r in claimed] == [da])
+    if claimed:
+        _, email, name, total, jobs = claimed[0]
+        check("the claim carries the address, name and new active jobs, best first",
+              email == "da@x.io" and name == "Dana A" and total == 3 and [j["score"] for j in jobs] == [70, 60, 50])
+    cur.execute("select count(*) from public.claim_digests(500) where user_id = %s", (da,))
+    check("a user gets at most one digest a day", cur.fetchone()[0] == 0)
+    cur.execute("update public.notification_preferences set digest_last_sent_at = now() - interval '1 day' where user_id = %s", (da,))
+    cur.execute("update public.job_matches set matched_at = now() - interval '2 days' where user_id = %s", (da,))
+    cur.execute("select count(*) from public.claim_digests(500) where user_id = %s", (da,))
+    check("no digest when nothing new was matched since the last one", cur.fetchone()[0] == 0)
+    cur.execute("update public.job_matches set matched_at = now() - interval '1 hour' where user_id = %s and job_id = %s", (da, pjobs["p1"]))
+    cur.execute("select total from public.claim_digests(500) where user_id = %s", (da,))
+    check("the next day's digest lists only the jobs matched since the last one", cur.fetchone() == (1,))
+    cur.execute("select unsubscribe_token from public.notification_preferences where user_id = %s", (da,))
+    token = cur.fetchone()[0]
+    cur.execute("select public.digest_unsubscribe(%s)", (token,))
+    cur.execute("select digest_enabled from public.notification_preferences where user_id = %s", (da,))
+    check("the unsubscribe link turns the digest off", cur.fetchone()[0] is False)
+    check("an unknown unsubscribe token is not an error", not expect_error("select public.digest_unsubscribe(%s)", (str(uuid.uuid4()),)))
+
+    as_role("authenticated", db_)
+    cur.execute("select count(*) from public.notification_preferences")
+    check("a user sees only their own preferences", cur.fetchone()[0] == 1)
+    check("a user cannot read their unsubscribe token", expect_error("select unsubscribe_token from public.notification_preferences"))
+    cur.execute("update public.notification_preferences set digest_enabled = false where user_id = %s", (db_,))
+    check("a user can turn their digest off", cur.rowcount == 1)
+    cur.execute("update public.notification_preferences set digest_enabled = true where user_id = %s", (da,))
+    check("a user cannot change another user's digest", cur.rowcount == 0)
+    check("a user cannot change when the digest was sent",
+          expect_error("update public.notification_preferences set digest_last_sent_at = null where user_id = %s", (db_,)))
+    check("a user cannot add preferences rows", expect_error("insert into public.notification_preferences (user_id) values (%s)", (db_,)))
+    check("a user cannot run claim_digests", expect_error("select * from public.claim_digests(5)"))
+    check("a user cannot run preview_matches", expect_error("select * from public.preview_matches('{\"role\": \"zebrafish\"}'::jsonb, %s, 10)", ("e" * 64,)))
+    check("a user cannot read preview counts", expect_error("select * from public.preview_requests"))
+    as_role("anon")
+    check("anon cannot run preview_matches", expect_error("select * from public.preview_matches('{\"role\": \"zebrafish\"}'::jsonb, %s, 10)", ("e" * 64,)))
+    check("anon cannot unsubscribe directly", expect_error("select public.digest_unsubscribe(%s)", (str(token),)))
+    check("anon cannot read preferences", expect_error("select * from public.notification_preferences"))
+    as_role("postgres")
+
     conn.rollback()
     server.cleanup()
     print()

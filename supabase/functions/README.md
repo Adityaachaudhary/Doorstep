@@ -47,6 +47,12 @@ minutes. It only writes drafts; `send-outreach` sends them after the user approv
 Company leads (T37) need migration 0029, then a redeploy of `run-job-search` (it matches leads in every run) and
 `lookup-contacts` (its claim now includes companies with a recent lead).
 
+`send-digest` (T42) needs migration 0033. It sends nothing until the founder approves a transactional email
+provider: secrets `CRON_SECRET`, `APP_URL`, `DIGEST_EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `DIGEST_FROM`
+(for example `Doorstep <digest@your-domain>`, on a domain with SPF, DKIM and DMARC set up), optional
+`SENTRY_DSN`; deploy with `--no-verify-jwt` and schedule once a day (see `cron.example.sql`). Without them it
+answers `off` and claims nobody, so nobody's digest is marked sent.
+
 The resume attachment (T41) needs migration 0032; then redeploy `send-outreach` (it reads the stored PDF from the
 `documents` bucket and sends multipart/mixed). Until it is redeployed, emails marked to carry the resume are sent
 without it by the old function.

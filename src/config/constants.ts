@@ -33,6 +33,23 @@ export const OUTREACH = {
   followupMaxTokens: 300,
 } as const;
 
+export const PREVIEW = {
+  /** Previews one network address may run per hour, counted in the database (preview_matches). */
+  perHour: 10,
+  /** In-memory limit per server instance, per minute, in front of the database count. */
+  perMinute: 5,
+  /** Cookie holding the quiz answers until onboarding step 1 uses them. */
+  cookieName: "doorstep_start",
+  cookieDays: 7,
+} as const;
+
+export const DIGEST = {
+  /** Users claimed per send-digest call. */
+  batch: 50,
+  /** Jobs listed in one digest email. */
+  maxJobs: 10,
+} as const;
+
 export const OPTOUT = {
   /** Opt-out confirmations one network address may send per minute (rules.md section 10). */
   perMinute: 10,
