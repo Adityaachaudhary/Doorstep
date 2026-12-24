@@ -407,3 +407,56 @@ describe("scoring for the search", () => {
     expect(result.score).toBeLessThan(JOB_SEARCH.minMatchScore);
   });
 });
+
+describe("jobs at the user's own target companies (T40)", () => {
+  it("adds them to the pool with a bonus, without counting a job twice", async () => {
+    const BORDERLINE = candidate("j-target", "Business Operations Associate", {
+      description: "Reporting with SQL.",
+      location: "Pune",
+      workMode: "onsite",
+      postedAt: daysAgo(20),
+    });
+    const base = scoreJob(
+      BORDERLINE,
+      parseSearchInput(INPUT)!.profile,
+      parseSearchInput(INPUT)!.preferences,
+      NOW,
+    ).score;
+    const { store, saved, finishes } = memoryStore({
+      targetCompanyJobs: async (userId, limit) => {
+        expect(userId).toBe("user-1");
+        expect(limit).toBe(200);
+        return [STRONG, BORDERLINE];
+      },
+    });
+    await processSearchRun(run, { sources: [], store, now: NOW });
+    const target = saved.find((m) => m.jobId === "j-target");
+    if (base + 10 >= JOB_SEARCH.minMatchScore) expect(target?.score).toBe(Math.min(100, base + 10));
+    else expect(target).toBeUndefined();
+    expect(saved.filter((m) => m.jobId === "j-strong")).toHaveLength(1);
+    expect(finishes[0]?.query).toMatchObject({ targetJobs: 2 });
+  });
+
+  it("a failing target query does not fail the run", async () => {
+    const { store, finishes } = memoryStore({
+      targetCompanyJobs: async () => Promise.reject(new Error("db down")),
+    });
+    await processSearchRun(run, { sources: [], store, now: NOW });
+    expect(finishes[0]).toMatchObject({ status: "completed", query: { targetJobs: 0 } });
+  });
+
+  it("the store reads target_company_jobs", async () => {
+    const calls: Array<{ fn: string; args: unknown }> = [];
+    const client: RpcClient = {
+      rpc: async (fn, args) => {
+        calls.push({ fn, args });
+        return { data: [{ id: "j1", title: "Analyst", posted_at: null }], error: null };
+      },
+    };
+    const jobs = await createSupabaseSearchStore(client).targetCompanyJobs!("u1", 200, 60);
+    expect(jobs.map((j) => j.id)).toEqual(["j1"]);
+    expect(calls).toEqual([
+      { fn: "target_company_jobs", args: { p_user_id: "u1", p_limit: 200, p_max_age_days: 60 } },
+    ]);
+  });
+});

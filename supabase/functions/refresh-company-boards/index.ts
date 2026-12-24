@@ -30,8 +30,11 @@ serveReported("refresh-company-boards", async (req, report) => {
       task === "import-yc"
         ? await importYcCandidates({ store, http })
         : await refreshCompanyBoards({ store, http });
+    // Users' own target companies (T40) pick up boards found in this call.
+    const resolved = await adminClient().rpc("resolve_target_companies", { p_user_id: null });
+    const targetsUpdated = resolved.error ? null : Number(resolved.data) || 0;
     // Counts and short codes only: no company names, domains or response bodies in logs.
-    console.log(JSON.stringify({ event: "companies.refresh.done", ...summary }));
+    console.log(JSON.stringify({ event: "companies.refresh.done", targetsUpdated, ...summary }));
     return json({ status: "ok", ...summary });
   } catch (error) {
     console.error(

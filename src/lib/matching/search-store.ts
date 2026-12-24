@@ -91,6 +91,16 @@ export function createSupabaseSearchStore(client: RpcClient): SearchRunStore {
         .map(toCandidate)
         .filter((c): c is CandidateJob => c !== null);
     },
+    async targetCompanyJobs(userId, limit, maxAgeDays) {
+      const data = await call("target_company_jobs", {
+        p_user_id: userId,
+        p_limit: limit,
+        p_max_age_days: maxAgeDays,
+      });
+      return rows(data)
+        .map(toCandidate)
+        .filter((c): c is CandidateJob => c !== null);
+    },
     async saveMatches(userId, matches) {
       const data = await call("save_job_matches", {
         p_user_id: userId,

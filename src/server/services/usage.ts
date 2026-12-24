@@ -18,7 +18,7 @@ export function currentPeriodStart(now = new Date()): string {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
 }
 
-async function userPlan(userId: string): Promise<PlanConfig> {
+export async function userPlan(userId: string): Promise<PlanConfig> {
   const supabase = await createClient();
   const { data, error } = await supabase.from("profiles").select("plan").eq("id", userId).maybeSingle();
   if (error) logger.error("usage.plan_failed", { code: error.code });

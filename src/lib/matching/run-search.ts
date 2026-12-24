@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { JOB_SEARCH, LEADS, PREPARATION } from "@/config/constants";
+import { JOB_SEARCH, LEADS, PREPARATION, TARGET_COMPANIES } from "@/config/constants";
 import { dedupeJobs } from "@/lib/jobs-sources/dedupe";
 import { sha256Hex } from "@/lib/jobs-sources/normalize";
 import type { UpsertCounts } from "@/lib/jobs-sources/sync";
@@ -56,6 +56,8 @@ export interface SearchRunStore {
   upsertJobs(jobs: HashedJob[]): Promise<UpsertCounts>;
   candidates(terms: string[], limit: number, maxAgeDays: number): Promise<CandidateJob[]>;
   saveMatches(userId: string, matches: Array<{ jobId: string; score: number }>): Promise<number>;
+  /** Jobs at the user's own target companies (T40). Optional: a store without them skips the step. */
+  targetCompanyJobs?(userId: string, limit: number, maxAgeDays: number): Promise<CandidateJob[]>;
   /** Company leads (T37). Optional: a store without them matches jobs only. */
   leadCandidates?(maxAgeDays: number, limit: number): Promise<ScorableLead[]>;
   saveLeadMatches?(
@@ -273,9 +275,22 @@ export async function processSearchRun(
       JOB_SEARCH.candidateLimit,
       JOB_SEARCH.maxCandidateAgeDays,
     );
+    // Jobs at companies the user added (T40) are scored like any job, with a small bonus.
+    const targetJobs = store.targetCompanyJobs
+      ? await store
+          .targetCompanyJobs(run.userId, TARGET_COMPANIES.jobLimit, JOB_SEARCH.maxCandidateAgeDays)
+          .catch(() => [] as CandidateJob[])
+      : [];
+    const targetIds = new Set(targetJobs.map((j) => j.id));
+    const seen = new Set(candidates.map((j) => j.id));
+    const pool = [...candidates, ...targetJobs.filter((j) => !seen.has(j.id))];
     const now = deps.now ?? new Date();
-    const scored = candidates
-      .map((job) => ({ jobId: job.id, score: scoreJob(job, input.profile, input.preferences, now).score }))
+    const scored = pool
+      .map((job) => {
+        const base = scoreJob(job, input.profile, input.preferences, now).score;
+        const score = targetIds.has(job.id) ? Math.min(100, base + TARGET_COMPANIES.jobBonus) : base;
+        return { jobId: job.id, score };
+      })
       .filter((m) => m.score >= JOB_SEARCH.minMatchScore)
       .sort((a, b) => b.score - a.score)
       .slice(0, JOB_SEARCH.maxMatchesPerRun);
@@ -286,7 +301,13 @@ export async function processSearchRun(
       status: "completed",
       jobsFound: scored.length,
       matchesCreated,
-      query: { terms, candidates: candidates.length, sources: sourceReports, leads },
+      query: {
+        terms,
+        candidates: candidates.length,
+        targetJobs: targetJobs.length,
+        sources: sourceReports,
+        leads,
+      },
       errorCode: null,
     });
     return {

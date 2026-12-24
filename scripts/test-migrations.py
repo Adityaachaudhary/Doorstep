@@ -1251,6 +1251,8 @@ def main():
                    'source_url', 'https://news.example/seed', 'source', 'mock'))""", (rls_lead_co,))
     rls_lead = cur.fetchone()[0]
     cur.execute("insert into public.lead_matches (user_id, lead_id, score) select id, %s, 50 from auth.users", (rls_lead,))
+    # T40: every existing user gets one target company, so user_target_companies is covered too.
+    cur.execute("insert into public.user_target_companies (user_id, input, name) select id, 'RLS Target', 'RLS Target' from auth.users")
     cur.execute("""select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
                    where n.nspname = 'public' and c.relkind = 'r' order by 1""")
     all_tables = cur.fetchall()
@@ -2025,6 +2027,108 @@ def main():
     for role in ("anon", "authenticated"):
         as_role(role)
         check(f"{role} cannot run ingest_company_leads", expect_error("select * from public.ingest_company_leads('[]'::jsonb)"))
+    as_role("postgres")
+
+    # --- T40: the user's own target companies (migration 0031)
+    check("migration 0031 can be run a second time",
+          not expect_error(open(os.path.join(ROOT, "supabase", "migrations", "0031_target_companies.sql")).read()))
+    ta, tb = str(uuid.uuid4()), str(uuid.uuid4())
+    cur.execute("insert into auth.users (id, email, raw_user_meta_data) values (%s,'ta@x.io','{}'), (%s,'tb@x.io','{}')", (ta, tb))
+
+    def add_targets(user, rows, limit=25):
+        cur.execute("select public.add_target_companies(%s, %s::jsonb, %s)", (user, json.dumps(rows), limit))
+        return cur.fetchone()[0]
+
+    def target(user, key):
+        cur.execute("""select status, board_id, lead_id, domain from public.user_target_companies
+                       where user_id = %s and coalesce(domain, 'name:' || lower(name)) = %s""", (user, key))
+        return cur.fetchone()
+
+    res = add_targets(ta, [
+        {"input": "targetco.io", "domain": "TargetCo.io", "name": "Targetco"},
+        {"input": "targetco.io again", "domain": "targetco.io", "name": "Targetco"},
+        {"input": "linkedin.com/company/x", "domain": "linkedin.com", "name": "Linkedin"},
+        {"input": "bad domain", "domain": "not a domain", "name": "Bad"},
+        {"input": "Mystery Startup", "name": "Mystery Startup"},
+    ])
+    check("pasted companies are added, repeats and platforms are not",
+          (res["added"], res["duplicates"], res["invalid"], res["over_limit"]) == (2, 1, 2, 0))
+    check("the new domain waits for a board check", [p["domain"] for p in res["pending"]] == ["targetco.io"])
+    cur.execute("select origin, status from public.company_candidates where domain = 'targetco.io'")
+    check("the domain is queued in the company registry", cur.fetchone() == ("user", "pending"))
+    check("a pending company shows as pending", target(ta, "targetco.io")[0] == "pending")
+    check("a name nobody knows has nothing to check", target(ta, "name:mystery startup")[0] == "none")
+
+    cur.execute("select public.record_candidate_result('targetco.io', 'found', %s::jsonb)",
+                (json.dumps({"ats": "lever", "token": "targetco", "company_name": "Targetco", "job_count": 4}),))
+    cur.execute("select public.resolve_target_companies(null)")
+    status, board, _, _ = target(ta, "targetco.io")
+    cur.execute("select id from public.company_boards where ats = 'lever' and token = 'targetco'")
+    check("a found board marks the company board_found", status == "board_found" and board == cur.fetchone()[0])
+
+    cur.execute("insert into public.companies (name, domain) values ('Jobco', 'jobco.io') returning id")
+    jobco = cur.fetchone()[0]
+    cur.execute("""insert into public.jobs (source, source_kind, source_job_id, company_id, company_name, title, apply_url, dedupe_hash, is_active, posted_at)
+                   values ('t40','api','t40-a', null, 'Targetco', 'Platform Engineer', 'https://x.io/a', 't40-a', true, now()),
+                          ('t40','api','t40-b', %s, 'Jobco', 'Analyst', 'https://x.io/b', 't40-b', true, now())""", (jobco,))
+    cur.execute("select title from public.target_company_jobs(%s, 50, 60)", (ta,))
+    check("jobs from the user's board feed their matches", [r[0] for r in cur.fetchall()] == ["Platform Engineer"])
+
+    res = add_targets(ta, [{"input": "https://jobs.lever.co/directco", "name": "Directco",
+                            "board": {"ats": "lever", "token": "directco", "company_name": "Directco", "job_count": 2}}])
+    status, board, _, _ = target(ta, "name:directco")
+    check("a checked careers link is saved as a board at once", res["added"] == 1 and status == "board_found" and board is not None)
+    res = add_targets(ta, [{"input": "Jobco", "name": "Jobco"}])
+    cur.execute("select public.resolve_target_companies(%s)", (ta,))
+    check("a known company name takes its domain", target(ta, "jobco.io") is not None)
+    cur.execute("select origin from public.company_candidates where domain = 'jobco.io'")
+    check("that domain is queued for a board check", cur.fetchone() == ("user",))
+    cur.execute("select title from public.target_company_jobs(%s, 50, 60) order by title", (ta,))
+    check("jobs of a company found by name are not mixed with others until it has a board",
+          [r[0] for r in cur.fetchall()] == ["Platform Engineer"])
+
+    newsco = add_company("Newsco", "newsco.io")
+    cur.execute("""select public.upsert_company_lead(jsonb_build_object('company_id', %s::text, 'signal_kind', 'funding',
+                   'signal_date', current_date::text, 'signal_summary', 'Raised a seed round',
+                   'source_url', 'https://news.example/newsco', 'source', 'mock'))""", (newsco,))
+    news_lead = cur.fetchone()[0]
+    add_targets(ta, [{"input": "newsco.io", "domain": "newsco.io", "name": "Newsco"}])
+    status, _, lead, _ = target(ta, "newsco.io")
+    check("a company with a recent signal becomes a lead", status == "lead" and lead == news_lead)
+    cur.execute("select reasons from public.lead_matches where user_id = %s and lead_id = %s", (ta, news_lead))
+    check("the lead joins the user's leads", cur.fetchone() == (["A company you added"],))
+    cur.execute("select public.save_lead_matches(%s, '[]'::jsonb)", (ta,))
+    cur.execute("select count(*) from public.lead_matches where user_id = %s and lead_id = %s", (ta, news_lead))
+    check("a later search keeps the user's own lead", cur.fetchone()[0] == 1)
+    cur.execute("update public.company_leads set signal_date = current_date - 90 where id = %s", (news_lead,))
+    cur.execute("update public.company_candidates set status = 'none' where domain = 'newsco.io'")
+    cur.execute("select public.resolve_target_companies(%s)", (ta,))
+    check("an old signal no longer counts", target(ta, "newsco.io")[0] == "none")
+
+    res = add_targets(tb, [{"input": f"c{i}.io", "domain": f"limitco{i}.io", "name": f"Limitco {i}"} for i in range(3)], limit=2)
+    check("the daily limit stops extra companies", (res["added"], res["over_limit"]) == (2, 1))
+    res = add_targets(tb, [{"input": "one more", "domain": "limitco9.io", "name": "Limitco 9"}], limit=2)
+    check("the limit holds across pastes", (res["added"], res["over_limit"]) == (0, 1))
+    cur.execute("update public.user_target_companies set created_at = now() - interval '1 day' where user_id = %s", (tb,))
+    res = add_targets(tb, [{"input": "one more", "domain": "limitco9.io", "name": "Limitco 9"}], limit=2)
+    check("the limit starts again the next day", res["added"] == 1)
+
+    as_role("authenticated", ta)
+    cur.execute("select count(*) from public.user_target_companies where user_id = %s", (tb,))
+    check("a user cannot see another user's companies", cur.fetchone()[0] == 0)
+    cur.execute("select count(*) from public.user_target_companies")
+    check("a user sees their own companies", cur.fetchone()[0] >= 5)
+    check("a user cannot add a company directly (the daily limit is in the function)",
+          expect_error("insert into public.user_target_companies (user_id, input, name) values (%s, 'X', 'X')", (ta,)))
+    check("a user cannot change a company's status", expect_error("update public.user_target_companies set status = 'lead'"))
+    check("a user cannot run add_target_companies", expect_error("select public.add_target_companies(%s, '[]'::jsonb, 1000)", (ta,)))
+    check("a user cannot run target_company_jobs", expect_error("select * from public.target_company_jobs(%s, 5, 60)", (tb,)))
+    cur.execute("delete from public.user_target_companies where user_id = %s", (tb,))
+    check("a user cannot remove another user's companies", cur.rowcount == 0)
+    cur.execute("delete from public.user_target_companies where name = 'Mystery Startup'")
+    check("a user can remove their own company", cur.rowcount == 1)
+    as_role("anon")
+    check("anon cannot read target companies", expect_error("select * from public.user_target_companies"))
     as_role("postgres")
 
     conn.rollback()

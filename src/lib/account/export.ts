@@ -60,6 +60,13 @@ export const EXPORT_TABLES: ExportTable[] = [
     order: ["matched_at", "lead_id"],
   },
   {
+    key: "targetCompanies",
+    table: "user_target_companies",
+    select: "id,input,domain,name,status,checked_at,created_at",
+    owner: "user_id",
+    order: ["created_at", "id"],
+  },
+  {
     key: "jobSearchRuns",
     table: "job_search_runs",
     select: "*",

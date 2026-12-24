@@ -88,6 +88,26 @@ export const LEADS = {
   busyPenalty: 15,
 } as const;
 
+/** The user's own target companies (task T40, D-067). */
+export const TARGET_COMPANIES = {
+  /** New companies a user may add per day (UTC). */
+  freePerDay: 25,
+  paidPerDay: 200,
+  /** Entries read from one paste. */
+  maxPerPaste: 50,
+  maxInputChars: 300,
+  /** Domains checked for a board while the user waits; the rest are checked by the registry within minutes. */
+  inlineChecks: 3,
+  /** Per request while the user waits (the registry's own checks use the normal timeout). */
+  inlineTimeoutMs: 6_000,
+  inlineMaxProbes: 8,
+  /** Shown in the list. */
+  listLimit: 200,
+  /** Points added to a job from a company the user added. */
+  jobBonus: 10,
+  jobLimit: 200,
+} as const;
+
 export const JOB_SEARCH = {
   minMatchScore: 35,
   maxQueriesPerRun: 8,
@@ -161,6 +181,7 @@ export const RATE_LIMITS = {
   resumeUpload: 5,
   resumeRead: 5,
   linkedinImport: 5,
+  targetCompanies: 5,
 } as const;
 
 export type RateLimitScope = keyof typeof RATE_LIMITS;

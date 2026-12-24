@@ -64,6 +64,7 @@ describe("export", () => {
       "ats_checks",
       "job_matches",
       "lead_matches",
+      "user_target_companies",
       "job_search_runs",
       "direct_applications",
       "outreach_messages",

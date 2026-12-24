@@ -47,6 +47,9 @@ minutes. It only writes drafts; `send-outreach` sends them after the user approv
 Company leads (T37) need migration 0029, then a redeploy of `run-job-search` (it matches leads in every run) and
 `lookup-contacts` (its claim now includes companies with a recent lead).
 
+Target companies (T40) need migration 0031; then redeploy `refresh-company-boards`, `refresh-leads` (both bring
+the users' pasted companies up to date after each call) and `run-job-search` (it adds jobs from those companies).
+
 `refresh-leads` (T38) is built: secrets `CRON_SECRET`, `APP_URL`, `LEAD_FEEDS_ENABLED` (for example `yc,hn`; empty
 means nothing runs), optional `LEAD_NEWS_SITES`, `PRODUCT_HUNT_TOKEN` and `SENTRY_DSN`; deploy with
 `--no-verify-jwt` and schedule once a day. Needs migrations 0029 and 0030. A feed whose recorded terms do not allow

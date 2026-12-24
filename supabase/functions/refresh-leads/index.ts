@@ -28,8 +28,11 @@ serveReported("refresh-leads", async (req, report) => {
 
   try {
     const summary = await refreshLeads({ feeds, store: createSupabaseLeadIngestStore(adminClient()) });
+    // Users' own target companies (T40) with a new recent signal join their leads.
+    const resolved = await adminClient().rpc("resolve_target_companies", { p_user_id: null });
+    const targetsUpdated = resolved.error ? null : Number(resolved.data) || 0;
     // Counts and short codes only: no company names, links or response bodies in logs.
-    console.log(JSON.stringify({ event: "leads.refresh.done", skipped, ...summary }));
+    console.log(JSON.stringify({ event: "leads.refresh.done", skipped, targetsUpdated, ...summary }));
     return json({ status: "ok", skipped, ...summary });
   } catch (error) {
     console.error(

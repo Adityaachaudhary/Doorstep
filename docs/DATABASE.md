@@ -213,6 +213,20 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | recent_sends | timestamptz[] | sends by any user in the last 30 days (kept trimmed); counted by a trigger when an email becomes `sent` |
 | last_sent_at, updated_at | timestamptz | |
 
+**user_target_companies** (T40, migration 0031: companies the user pasted under Outreach)
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| user_id | uuid FK | |
+| input | text | what the user typed, trimmed, at most 300 characters |
+| domain | text null | lowercase; filled from a known company when only a name was given |
+| name | text null | one of domain and name is set |
+| status | text | `pending` (being checked), `board_found`, `lead` (a recent, dated feed signal), `none` |
+| board_id | uuid FK null | the company's board in `company_boards` |
+| lead_id | uuid FK null | the company's lead in `company_leads` |
+| checked_at, created_at | timestamptz | |
+| unique | (user_id, domain or lower(name)) | |
+
 **job_search_runs** (per-user search runs, also used to show progress)
 | Column | Type | Notes |
 |---|---|---|
@@ -453,6 +467,10 @@ RLS is enabled on every table. Default deny. There is no admin policy anywhere.
 | companies, jobs | any authenticated user | service role | service role | service role |
 | contacts | only rows referenced by the user's own outreach messages or by jobs in the user's matches | service role | service role | service role |
 | job_matches | own | service role | own (`state` only) | own |
+| company_leads | leads in the user's own lead matches or own outreach emails | service role | service role | service role |
+| lead_matches | own | service role | own (`state` only) | service role |
+| recipient_load | none (service role only) | service role | service role | service role |
+| user_target_companies | own | service role (`add_target_companies`, daily limit) | service role | own |
 | job_search_runs | own | own, through a function that checks plan limits | service role | none |
 | job_sync_runs, job_sync_state, job_query_cache, contact_lookup_usage, company_boards, company_candidates | none (service role only) | service role | service role | none |
 | direct_applications | own | own (through a function that checks plan limits and creates status `preparing`) | own: edit content while `ready_for_review`, approve, mark applied, cancel (through functions that validate transitions) | own while not `applied` |
@@ -524,6 +542,8 @@ All functions below (except the two triggers) are executable by the **service ro
 `public.user_feed` (migration 0009) joins `job_matches` and `jobs` for active jobs and is created with `security_invoker = true`, so RLS still applies. The jobs feed queries this one flat view to filter, search (`search_vector`) and sort. Users can select from it; `anon` cannot.
 
 - Signal feeds (migration 0030, service role only): `ingest_company_leads(leads jsonb)` takes feed signals (company name, optional domain, kind, date, one-line summary, https link, source, details). A signal with a domain finds or creates the company by its lowercase domain; one without a domain attaches only to the single known company with exactly that name (case ignored) and never creates one. Each is saved through `upsert_company_lead`, so a company has one lead with its newest signal whichever feed sent it. A malformed signal (bad domain, no date, a non-http link) is skipped and counted, never fatal. Returns (saved, skipped). Index `companies_lower_name_idx` on `lower(name)`.
+
+- Target companies (migration 0031, service role only): `add_target_companies(user, rows jsonb, daily_limit)` adds pasted companies, at most `daily_limit` new rows per UTC day (an advisory lock per user makes the count exact), skipping repeats, platform hosts and malformed domains; a careers link the server already checked arrives with its board, which is saved in `company_boards`; a domain is queued with `add_company_candidates` (origin `user`). Returns {added, duplicates, over_limit, invalid, pending}. `resolve_target_companies(user or null)` sets each row's status: a board for its domain, else a lead with a signal in the last 60 days (and a lead match "A company you added"), else `none` once the registry has checked it, else `pending`; a name-only row takes the domain of the one company with that name and that domain is queued. Called after adding, and by `refresh-company-boards` and `refresh-leads` for every user. `target_company_jobs(user, limit, max_age_days)` returns active jobs at the user's companies with a board (by domain or board name) for the matcher. `save_lead_matches` keeps lead matches of the user's own target companies.
 
 ## 8. Retention and deletion
 
