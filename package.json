@@ -15,6 +15,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "worker": "node worker/src/main.mts",
+    "sponsors:import": "node --env-file-if-exists=.env.local worker/src/import-sponsors.mts",
     "db:types": "supabase gen types typescript --local > src/types/database.ts"
   },
   "dependencies": {

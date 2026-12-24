@@ -18,7 +18,7 @@ export async function getOnboardingData(userId: string): Promise<OnboardingData>
     supabase
       .from("candidate_profiles")
       .select(
-        "user_id,target_roles,target_locations,work_modes,job_types,experience_level,work_authorization,linkedin_url,search_profile,search_profile_updated_at,daily_send_cap",
+        "user_id,target_roles,target_locations,work_modes,job_types,experience_level,work_authorization,needs_sponsorship,linkedin_url,search_profile,search_profile_updated_at,daily_send_cap",
       )
       .eq("user_id", userId)
       .maybeSingle(),

@@ -36,6 +36,7 @@ export async function savePreferencesAction(input: unknown): Promise<ActionResul
         experience_level: v.experienceLevel,
         // Blank clears a saved value: this field is optional and sensitive.
         work_authorization: v.workAuthorization ? v.workAuthorization : null,
+        needs_sponsorship: [...new Set(v.needsSponsorship ?? [])],
       })
       .eq("user_id", user.id)
       .select("user_id");

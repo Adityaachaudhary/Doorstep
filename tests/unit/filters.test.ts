@@ -81,6 +81,7 @@ describe("toFeedQuery", () => {
       company: "Acme",
       status: "active",
       sort: "relevance",
+      sponsor: false,
     });
     expect(toFeedQuery(parseJobFilters({})).category).toBeNull();
   });

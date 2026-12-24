@@ -5,6 +5,7 @@ import { actionMetric, matchReasons, type DetailContact, type DetailUsage } from
 import { toFeedQuery, type JobFilters } from "@/lib/jobs/filters";
 import { logger } from "@/lib/logger";
 import { selectContact } from "@/lib/contacts/select";
+import { hasSponsoredFor } from "@/lib/sponsors/badge";
 import { createClient } from "@/lib/supabase/server";
 import { getUsage } from "@/server/services/usage";
 import type { EmailStatus, ExperienceLevel, JobRoute, JobType, MatchState, WorkMode } from "@/types/domain";
@@ -23,6 +24,8 @@ export interface FeedItem {
   posted_at: string | null;
   /** Source adapter id; Adzuna jobs must credit Adzuna (its licence terms). */
   source: string;
+  /** The company is in public visa sponsorship records for the job's country (T43). */
+  sponsored?: boolean;
 }
 
 export type FeedCounts = Record<"all" | "outreach" | "direct_apply" | "pending", number>;
@@ -95,6 +98,8 @@ export interface JobDetail {
   route: JobRoute;
   source: string;
   is_active: boolean;
+  /** The company is in public visa sponsorship records for the job's country (T43). */
+  sponsored: boolean;
   match: { score: number; state: MatchState } | null;
   /** Why the job fits, from the deterministic scoring (no AI). */
   reasons: string[];
@@ -107,10 +112,15 @@ export interface JobDetail {
 }
 
 const JOB_COLUMNS =
-  "id,title,company_name,company_id,location,work_mode,job_type,experience_level,description,apply_url,posted_at,route,source,is_active";
+  "id,title,company_name,company_id,location,country,work_mode,job_type,experience_level,description,apply_url,posted_at,route,source,is_active,company:companies(sponsored_in)";
 
-type JobRow = Omit<JobDetail, "match" | "reasons" | "contact" | "outreachId" | "applicationId" | "usage"> & {
+type JobRow = Omit<
+  JobDetail,
+  "match" | "reasons" | "contact" | "outreachId" | "applicationId" | "usage" | "sponsored"
+> & {
   company_id: string | null;
+  country: string | null;
+  company: { sponsored_in: string[] | null } | Array<{ sponsored_in: string[] | null }> | null;
 };
 
 /** One job for the detail screen (task T17, appflow.md section 8). Null when it does not exist. */
@@ -122,7 +132,9 @@ export async function getJobDetail(userId: string, jobId: string): Promise<JobDe
     throw new AppError("INTERNAL", "This job could not be loaded. Try again in a moment.");
   }
   if (!job) return null;
-  const row = job as JobRow;
+  const row = job as unknown as JobRow;
+  const company = Array.isArray(row.company) ? (row.company[0] ?? null) : row.company;
+  const sponsored = hasSponsoredFor(company?.sponsored_in, row.country);
 
   const [match, contacts, outreach, application, candidate] = await Promise.all([
     supabase
@@ -190,9 +202,10 @@ export async function getJobDetail(userId: string, jobId: string): Promise<JobDe
   const metric = actionMetric(row.route, contact !== null);
   const usage = metric ? await getUsage(userId, metric) : null;
 
-  const { company_id: _companyId, ...fields } = row;
+  const { company_id: _companyId, country: _country, company: _company, ...fields } = row;
   return {
     ...fields,
+    sponsored,
     match: (match.data as JobDetail["match"]) ?? null,
     reasons: matchReasons(
       {

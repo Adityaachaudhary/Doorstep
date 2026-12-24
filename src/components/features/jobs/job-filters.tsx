@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import type { JobFilters } from "@/lib/jobs/filters";
+import { SPONSOR_BADGE } from "@/lib/sponsors/badge";
 import { humanize } from "@/lib/utils";
 import { EXPERIENCE_LEVELS, JOB_TYPES, WORK_MODES } from "@/types/domain";
 
@@ -83,6 +84,23 @@ export function JobFiltersPanel({ filters, idPrefix = "f" }: { filters: JobFilte
           Company
         </label>
         <Input id={id("company")} name="company" defaultValue={filters.company} />
+      </div>
+      <div className="flex flex-col gap-1">
+        <label className="flex items-center gap-2 text-body-sm font-semibold">
+          <input
+            type="checkbox"
+            name="sponsor"
+            value="1"
+            defaultChecked={filters.sponsor}
+            aria-describedby={id("sponsor-hint")}
+            className="size-4 accent-[var(--primary)]"
+          />
+          {SPONSOR_BADGE}
+        </label>
+        <p id={id("sponsor-hint")} className="text-caption text-fg-muted">
+          Companies whose name is in US H-1B or UK sponsor records, in the countries you chose in your
+          profile. Not a promise that a job offers sponsorship.
+        </p>
       </div>
       <div className="flex flex-col gap-1.5">
         <label htmlFor={id("status")} className="text-body-sm font-semibold">

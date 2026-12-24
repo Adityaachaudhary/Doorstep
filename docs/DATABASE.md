@@ -70,6 +70,7 @@ No `role` column. Everyone is a user.
 | daily_send_cap | int | default from `config/constants.ts`, limited by plan |
 | followups_enabled | boolean | V1.1, default true |
 | attach_resume | boolean | default false; new first emails carry the resume as a PDF (migration 0032) |
+| needs_sponsorship | text[] | optional; countries where the user needs a visa sponsor, `US` and `GB` only (migration 0034) |
 | followup_after_days | int | V1.1, default 5 |
 | updated_at | timestamptz | |
 
@@ -213,6 +214,20 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | email_hash | text PK | SHA-256 hex of the lowercased address; no address is stored |
 | recent_sends | timestamptz[] | sends by any user in the last 30 days (kept trimmed); counted by a trigger when an email becomes `sent` |
 | last_sent_at, updated_at | timestamptz | |
+
+**sponsor_employers** (T43, migration 0034: public visa sponsorship records; service role only)
+| Column | Type | Notes |
+|---|---|---|
+| country | text | `US` or `GB` |
+| name_key | text | `employer_name_key(name)`; PK with country |
+| display_name | text | the employer name as the record writes it |
+| source | text | `us_dol_lca`, `us_uscis_hub`, `uk_register` |
+| filings | int | certified H-1B cases, approvals, or UK worker routes in the latest import |
+| last_seen | date | newest record date (UK: the import date); counts for 3 years |
+| import_id | uuid | the import run; a later run replaces the counts |
+| updated_at | timestamptz | |
+
+Companies gain `sponsored_in text[]` (`US`, `GB`), set by a trigger on insert or rename and after each import (migration 0034).
 
 **notification_preferences** (T42, migration 0033: one row per user, made with the candidate profile)
 | Column | Type | Notes |
@@ -501,6 +516,7 @@ RLS is enabled on every table. Default deny. There is no admin policy anywhere.
 | recipient_load | none (service role only) | service role | service role | service role |
 | user_target_companies | own | service role (`add_target_companies`, daily limit) | service role | own |
 | user_writing_rules | own | own | own | own |
+| sponsor_employers | none (service role only) | service role (`import_sponsor_employers`) | service role | service role (`finish_sponsor_import`) |
 | notification_preferences | own (not the token) | service role (made with the candidate profile) | own (`digest_enabled` only) | none (cascade with the account) |
 | preview_requests | none (service role only) | service role (`preview_matches`) | service role | service role |
 | job_search_runs | own | own, through a function that checks plan limits | service role | none |

@@ -87,6 +87,7 @@ const FILES = {
   "src/lib/ai/prompts/outreach-followup.ts": "prompts-outreach-followup.ts",
   "src/lib/outreach/followup.ts": "outreach-followup.ts",
   "src/lib/outreach/followup-store.ts": "outreach-followup-store.ts",
+  "src/lib/sponsors/import.ts": "sponsors-import.ts",
   "src/lib/digest/email.ts": "digest-email.ts",
   "src/lib/digest/mailer.ts": "digest-mailer.ts",
   "src/lib/digest/run.ts": "digest-run.ts",
@@ -111,6 +112,7 @@ const WORKER_FILES = Object.fromEntries(
     "src/lib/jobs-sources/dedupe.ts",
     "src/lib/jobs-sources/sync.ts",
     "src/lib/jobs-sources/sync-store.ts",
+    "src/lib/sponsors/import.ts",
   ].map((src) => [src, FILES[src].replace(/\.ts$/, ".mts")]),
 );
 

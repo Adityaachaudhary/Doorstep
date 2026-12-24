@@ -52,6 +52,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
             jobTypes: profile?.job_types ?? [],
             experienceLevel: fromQuiz?.experienceLevel ?? profile?.experience_level ?? undefined,
             workAuthorization: profile?.work_authorization ?? "",
+            needsSponsorship: profile?.needs_sponsorship ?? [],
           }}
         />
       ) : step === 2 ? (

@@ -4,9 +4,10 @@ import { formatDistanceToNowStrict } from "date-fns";
 import Link from "next/link";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import { StatusBadge } from "@/components/ui/badge";
+import { Badge, StatusBadge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
 import { sourceCredit } from "@/lib/jobs/feed";
+import { SPONSOR_BADGE, SPONSOR_HINT } from "@/lib/sponsors/badge";
 import { humanize } from "@/lib/utils";
 import { setMatchStateAction } from "@/server/actions/jobs";
 import type { FeedItem } from "@/server/services/jobs";
@@ -56,6 +57,11 @@ export function JobRow({
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <StatusBadge status={item.route} />
           <span className="tabular text-caption text-fg-muted">Match {Math.round(item.score)}</span>
+          {item.sponsored ? (
+            <Badge tone="info" title={SPONSOR_HINT}>
+              {SPONSOR_BADGE}
+            </Badge>
+          ) : null}
           {item.posted_at ? (
             <span className="text-caption text-fg-muted">
               Posted {formatDistanceToNowStrict(new Date(item.posted_at), { addSuffix: true })}

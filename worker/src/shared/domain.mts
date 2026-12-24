@@ -33,6 +33,8 @@ export interface CandidateProfile {
   job_types: JobType[];
   experience_level: ExperienceLevel | null;
   work_authorization: string | null;
+  /** Countries where the user needs a visa sponsor (T43): "US", "GB". */
+  needs_sponsorship?: string[];
   linkedin_url: string | null;
   search_profile: Record<string, unknown>;
   daily_send_cap: number;

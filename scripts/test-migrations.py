@@ -2314,6 +2314,99 @@ def main():
     check("anon cannot read preferences", expect_error("select * from public.notification_preferences"))
     as_role("postgres")
 
+    # --- T43: visa sponsorship records (migration 0034)
+    check("migration 0034 can be run a second time",
+          not expect_error(open(os.path.join(ROOT, "supabase", "migrations", "0034_visa_sponsors.sql")).read()))
+    cur.execute("""select public.employer_name_key('Google LLC'), public.employer_name_key('GOOGLE, INC.'),
+                          public.employer_name_key('Infosys Limited'), public.employer_name_key('Google UK Limited'),
+                          public.employer_name_key('The Sponsorly Co. Pvt. Ltd.'), public.employer_name_key('  '),
+                          public.employer_name_key('Ernst & Young LLP')""")
+    check("employer names get one key across spellings and legal suffixes",
+          cur.fetchone() == ("google", "google", "infosys", "google", "sponsorly", None, "ernst and young"))
+    sp_co = add_company("Sponsorly", "sponsorly.test")
+    other_co = add_company("Nosponsor Labs", "nosponsor.test")
+    run1, run2 = str(uuid.uuid4()), str(uuid.uuid4())
+
+    def sponsor_import(country, source, run, rows):
+        cur.execute("select public.import_sponsor_employers(%s, %s, %s, %s::jsonb)", (country, source, run, json.dumps(rows)))
+        return cur.fetchone()[0]
+
+    res = sponsor_import("US", "us_dol_lca", run1, [
+        {"name": "SPONSORLY INC", "filings": 3, "last_seen": "2025-06-01"},
+        {"name": "Sponsorly, Inc.", "filings": 2, "last_seen": "2025-08-01"},
+        {"name": "Old Sponsor LLC", "filings": 1, "last_seen": "2019-01-01"},
+        {"name": "  ", "filings": 1},
+    ])
+    check("names with the same key are one employer", res == {"rows": 4, "saved": 2})
+    sponsor_import("US", "us_dol_lca", run1, [{"name": "Sponsorly LLC", "filings": 5, "last_seen": "2025-02-01"}])
+    cur.execute("select filings, last_seen::text from public.sponsor_employers where country = 'US' and name_key = 'sponsorly'")
+    check("batches of one run add up and keep the newest date", cur.fetchone() == (10, "2025-08-01"))
+    cur.execute("select sponsored_in from public.companies where id = %s", (sp_co,))
+    check("companies are not changed before the import finishes", cur.fetchone()[0] == [])
+    cur.execute("select public.finish_sponsor_import('US', %s, false)", (run1,))
+    cur.execute("select sponsored_in from public.companies where id = %s", (sp_co,))
+    check("finishing the import marks matching companies", cur.fetchone()[0] == ["US"])
+    cur.execute("select sponsored_in from public.companies where id = %s", (other_co,))
+    check("other companies stay unmarked", cur.fetchone()[0] == [])
+    old_co = add_company("Old Sponsor", "oldsponsor.test")
+    cur.execute("select sponsored_in from public.companies where id = %s", (old_co,))
+    check("records older than 3 years do not count", cur.fetchone()[0] == [])
+    new_co = add_company("Sponsorly Inc.", "sponsorly-two.test")
+    cur.execute("select sponsored_in from public.companies where id = %s", (new_co,))
+    check("a company added later is marked when it is created", cur.fetchone()[0] == ["US"])
+    sponsor_import("US", "us_dol_lca", run2, [{"name": "Sponsorly", "filings": 1, "last_seen": "2024-01-01"}])
+    cur.execute("select filings, last_seen::text from public.sponsor_employers where country = 'US' and name_key = 'sponsorly'")
+    check("a later run replaces the count and never makes the date older", cur.fetchone() == (1, "2025-08-01"))
+
+    uk1, uk2 = str(uuid.uuid4()), str(uuid.uuid4())
+    sponsor_import("GB", "uk_register", uk1, [{"name": "Sponsorly Ltd"}, {"name": "Gone Ltd"}])
+    cur.execute("select public.finish_sponsor_import('GB', %s, true)", (uk1,))
+    cur.execute("select sponsored_in from public.companies where id = %s", (sp_co,))
+    check("a company can be marked in both countries", cur.fetchone()[0] == ["GB", "US"])
+    sponsor_import("GB", "uk_register", uk2, [{"name": "Sponsorly Ltd"}])
+    cur.execute("select public.finish_sponsor_import('GB', %s, true)", (uk2,))
+    res = cur.fetchone()[0]
+    cur.execute("select count(*) from public.sponsor_employers where country = 'GB' and name_key = 'gone'")
+    check("a UK employer missing from the newest register is removed", res["removed"] == 1 and cur.fetchone()[0] == 0)
+    check("an empty UK import never wipes the register",
+          expect_error("select public.finish_sponsor_import('GB', %s, true)", (str(uuid.uuid4()),)))
+    check("a UK source cannot be stored as US", expect_error("select public.import_sponsor_employers('US', 'uk_register', %s, '[]'::jsonb)", (str(uuid.uuid4()),)))
+    check("an unknown source is refused", expect_error("select public.import_sponsor_employers('IN', 'naukri', %s, '[]'::jsonb)", (str(uuid.uuid4()),)))
+
+    # The feed filter and the badge.
+    su = str(uuid.uuid4())
+    cur.execute("insert into auth.users (id, email, raw_user_meta_data) values (%s,'su@x.io','{}')", (su,))
+    sjobs = {}
+    for key, co, country in [("us", sp_co, "US"), ("in", sp_co, "IN"), ("none", sp_co, None), ("other", other_co, "US"), ("gb", sp_co, "GB")]:
+        sjobs[key] = add_job("spon-" + key, co, "Sponsor Test Analyst")
+        cur.execute("update public.jobs set country = %s where id = %s", (country, sjobs[key]))
+        cur.execute("insert into public.job_matches (user_id, job_id, score) values (%s, %s, 60)", (su, sjobs[key]))
+
+    def feed(filters):
+        cur.execute("select public.job_feed(%s::jsonb, null, 50)", (json.dumps(filters),))
+        return cur.fetchone()[0]["items"]
+
+    as_role("authenticated", su)
+    items = {i["job_id"]: i["sponsored"] for i in feed({"q": "sponsor test analyst"})}
+    check("the badge shows for the job's country or a job with no country",
+          items == {sjobs["us"]: True, sjobs["in"]: False, sjobs["none"]: True, sjobs["other"]: False, sjobs["gb"]: True})
+    got = {i["job_id"] for i in feed({"q": "sponsor test analyst", "sponsor": True})}
+    check("the filter keeps only those jobs", got == {sjobs["us"], sjobs["none"], sjobs["gb"]})
+    cur.execute("update public.candidate_profiles set needs_sponsorship = '{GB}' where user_id = %s", (su,))
+    check("a user can set where they need a sponsor", cur.rowcount == 1)
+    got = {i["job_id"] for i in feed({"q": "sponsor test analyst", "sponsor": True})}
+    check("the filter follows the countries the user chose", got == {sjobs["gb"], sjobs["none"]})
+    check("only US and GB can be chosen", expect_error("update public.candidate_profiles set needs_sponsorship = '{IN}' where user_id = %s", (su,)))
+    cur.execute("select sponsored_in from public.companies where id = %s", (sp_co,))
+    check("users can read which countries a company sponsored in", cur.fetchone()[0] == ["GB", "US"])
+    check("users cannot read the sponsor records", expect_error("select * from public.sponsor_employers"))
+    check("users cannot set a company's sponsor countries", expect_error("update public.companies set sponsored_in = '{US}' where id = %s", (other_co,)))
+    check("users cannot run the import", expect_error("select public.import_sponsor_employers('US', 'us_dol_lca', %s, '[]'::jsonb)", (str(uuid.uuid4()),)))
+    check("users cannot finish an import", expect_error("select public.finish_sponsor_import('US', %s, false)", (str(uuid.uuid4()),)))
+    as_role("anon")
+    check("anon cannot read the sponsor records", expect_error("select * from public.sponsor_employers"))
+    as_role("postgres")
+
     conn.rollback()
     server.cleanup()
     print()

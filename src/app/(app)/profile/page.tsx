@@ -41,6 +41,7 @@ export default async function ProfilePage() {
               jobTypes: profile?.job_types ?? [],
               experienceLevel: profile?.experience_level ?? undefined,
               workAuthorization: profile?.work_authorization ?? "",
+              needsSponsorship: profile?.needs_sponsorship ?? [],
             }}
           />
         </TabsContent>

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PREFERENCES } from "@/config/constants";
+import { SPONSOR_COUNTRY_CODES } from "@/lib/sponsors/badge";
 import { EXPERIENCE_LEVELS, JOB_TYPES, WORK_MODES } from "@/types/domain";
 
 const MAX_PREFERENCE_TAGS = PREFERENCES.maxTags;
@@ -29,6 +30,11 @@ export const preferencesSchema = z.object({
     .string()
     .trim()
     .max(MAX_WORK_AUTHORIZATION_LENGTH, `Keep this under ${MAX_WORK_AUTHORIZATION_LENGTH} characters.`),
+  /** Optional: countries where the user needs a visa sponsor (T43). Missing or empty means none. */
+  needsSponsorship: z
+    .array(z.enum(SPONSOR_COUNTRY_CODES as unknown as [string, ...string[]]))
+    .max(SPONSOR_COUNTRY_CODES.length)
+    .optional(),
 });
 
 export type PreferencesInput = z.infer<typeof preferencesSchema>;

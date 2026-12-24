@@ -12,6 +12,7 @@ import { TagInput } from "@/components/ui/tag-input";
 import { useToast } from "@/components/ui/toast";
 import { PREFERENCES } from "@/config/constants";
 import { humanize } from "@/lib/utils";
+import { SPONSOR_COUNTRIES, SPONSOR_COUNTRY_CODES } from "@/lib/sponsors/badge";
 import { preferencesSchema, type PreferencesInput } from "@/lib/validation/preferences";
 import { savePreferencesAction } from "@/server/actions/profile";
 import { EXPERIENCE_LEVELS, JOB_TYPES, WORK_MODES } from "@/types/domain";
@@ -44,6 +45,8 @@ const HINTS = {
   jobTypes: "Leave all unchecked to see every job type.",
   workAuthorization:
     "For example, F-1 OPT, citizen, or needs sponsorship. Share it only if you want it considered. Clear the field to remove it.",
+  needsSponsorship:
+    'Optional. Lets you filter jobs to companies that appear in public visa sponsorship records, marked "Has sponsored before". It never promises that a job offers sponsorship.',
 } as const;
 
 export function PreferencesForm({
@@ -75,6 +78,7 @@ export function PreferencesForm({
       // "" selects the "Select one" placeholder; the schema rejects it with a clear message.
       experienceLevel: defaults.experienceLevel ?? "",
       workAuthorization: defaults.workAuthorization ?? "",
+      needsSponsorship: defaults.needsSponsorship ?? [],
     },
   });
 
@@ -252,6 +256,40 @@ export function PreferencesForm({
           {...register("workAuthorization")}
         />
       </Field>
+
+      <fieldset className="flex flex-col gap-2" aria-describedby="needsSponsorship-hint">
+        <legend className="mb-1 text-body-sm font-semibold">
+          I need a visa sponsor to work in <span className="font-normal text-fg-muted">(optional)</span>
+        </legend>
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          <Controller
+            control={control}
+            name="needsSponsorship"
+            render={({ field }) => (
+              <>
+                {SPONSOR_COUNTRY_CODES.map((code) => (
+                  <label key={code} className="flex items-center gap-2 text-body-sm">
+                    <Checkbox
+                      checked={(field.value ?? []).includes(code)}
+                      onCheckedChange={(checked) =>
+                        field.onChange(
+                          checked
+                            ? [...(field.value ?? []), code]
+                            : (field.value ?? []).filter((v) => v !== code),
+                        )
+                      }
+                    />
+                    {SPONSOR_COUNTRIES[code]}
+                  </label>
+                ))}
+              </>
+            )}
+          />
+        </div>
+        <p id="needsSponsorship-hint" className="text-body-sm text-fg-muted">
+          {HINTS.needsSponsorship}
+        </p>
+      </fieldset>
 
       <div>
         <Button type="submit" size="lg" loading={isSubmitting}>

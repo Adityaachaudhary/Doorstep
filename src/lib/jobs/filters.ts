@@ -24,6 +24,8 @@ export interface JobFilters {
   company: string;
   status: StatusFilter;
   sort: SortOrder;
+  /** Only companies in public visa sponsorship records (T43). */
+  sponsor: boolean;
 }
 
 type RawParams = Record<string, string | string[] | undefined>;
@@ -56,6 +58,7 @@ export function parseJobFilters(params: RawParams): JobFilters {
     company: first(params.company).trim().slice(0, 80),
     status: (["new", "saved", "hidden", "acted"] as const).find((s) => s === status) ?? "active",
     sort: sort === "newest" ? "newest" : "relevance",
+    sponsor: first(params.sponsor) === "1",
   };
 }
 
@@ -72,6 +75,7 @@ export function filtersToSearchParams(filters: Partial<JobFilters>): URLSearchPa
   if (filters.company) sp.set("company", filters.company);
   if (filters.status && filters.status !== "active") sp.set("status", filters.status);
   if (filters.sort && filters.sort !== "relevance") sp.set("sort", filters.sort);
+  if (filters.sponsor) sp.set("sponsor", "1");
   return sp;
 }
 
@@ -85,6 +89,7 @@ export function hasActiveFilters(filters: JobFilters): boolean {
     filters.experience.length ||
     filters.posted !== "any" ||
     filters.company ||
+    filters.sponsor ||
     filters.status !== "active",
   );
 }
@@ -102,5 +107,6 @@ export function toFeedQuery(filters: JobFilters) {
     company: filters.company || null,
     status: filters.status,
     sort: filters.sort,
+    sponsor: filters.sponsor,
   };
 }

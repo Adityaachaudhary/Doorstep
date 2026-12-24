@@ -3,7 +3,8 @@ import { formatDistanceToNowStrict } from "date-fns";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { JobActions } from "@/components/features/jobs/job-actions";
-import { StatusBadge } from "@/components/ui/badge";
+import { Badge, StatusBadge } from "@/components/ui/badge";
+import { SPONSOR_BADGE, SPONSOR_HINT } from "@/lib/sponsors/badge";
 import { Panel } from "@/components/ui/panel";
 import { decideJobAction } from "@/lib/jobs/detail";
 import { sourceCredit } from "@/lib/jobs/feed";
@@ -73,6 +74,12 @@ export default async function JobDetailPage({ params }: { params: Promise<{ id: 
             ) : null;
           })()}
         </div>
+        {job.sponsored ? (
+          <div className="mt-3 max-w-prose">
+            <Badge tone="info">{SPONSOR_BADGE}</Badge>
+            <p className="mt-1 text-body-sm text-fg-muted">{SPONSOR_HINT}</p>
+          </div>
+        ) : null}
       </div>
 
       <Panel className="mb-6">
