@@ -1624,6 +1624,36 @@ def main():
     check("failures reset after a good check", cur.fetchone()[0] == 0)
     as_role("postgres")
 
+    # --- T36: Hunter contact fields (migration 0027)
+    as_role("postgres")
+    hunter_co = add_company("Huntco", "huntco.test")
+    hunter_contacts = [
+        {"email": "Ceo@Huntco.test", "email_status": "valid", "full_name": "Cy", "title": "CEO", "source": "hunter",
+         "role_kind": "founder", "verified_at": "2026-12-01", "found_from": "https://huntco.test/team"},
+        {"email": "cto@huntco.test", "email_status": "unknown", "source": "hunter", "role_kind": "leader",
+         "found_from": "hunter.io"},
+        {"email": "bad@huntco.test", "email_status": "unknown", "source": "hunter", "role_kind": "boss",
+         "found_from": "javascript:alert(1)"},
+    ]
+    cur.execute("select public.save_company_lookup(%s, %s::jsonb)", (hunter_co, json.dumps(hunter_contacts)))
+    res = cur.fetchone()[0]
+    check("hunter lookup saved", res == {"stored": 3, "valid": 1, "status": "found"})
+    cur.execute("select role_kind, verified_at::date::text, found_from, source from public.contacts where email = 'ceo@huntco.test'")
+    check("role kind, verification date, page and source are stored",
+          cur.fetchone() == ("founder", "2026-12-01", "https://huntco.test/team", "hunter"))
+    cur.execute("select role_kind, verified_at, found_from from public.contacts where email = 'cto@huntco.test'")
+    check("an unverified contact has no verification date", cur.fetchone() == ("leader", None, "hunter.io"))
+    cur.execute("select role_kind, found_from from public.contacts where email = 'bad@huntco.test'")
+    check("an unknown role kind and a non-web page are dropped", cur.fetchone() == (None, None))
+    cur.execute("select public.save_company_lookup(%s, %s::jsonb)",
+                (hunter_co, json.dumps([{"email": "ceo@huntco.test", "email_status": "valid", "source": "hunter"}])))
+    cur.execute("select role_kind, found_from from public.contacts where email = 'ceo@huntco.test'")
+    check("a later lookup without the fields keeps them", cur.fetchone() == ("founder", "https://huntco.test/team"))
+    check("a bad role kind cannot be written directly",
+          expect_error("update public.contacts set role_kind = 'boss' where email = 'ceo@huntco.test'"))
+    check("a non-web page cannot be written directly",
+          expect_error("update public.contacts set found_from = 'ftp://x' where email = 'ceo@huntco.test'"))
+
     # --- D-062: plans Free, Pro and Max (migration 0026)
     as_role("postgres")
     cur.execute("select enum_range(null::public.plan_tier)::text")

@@ -3,7 +3,7 @@ import { AppError } from "@/lib/errors";
 import { chooseEmailFinder } from "./catalog";
 import type { EmailFinder } from "./types";
 
-/** The configured email finder for server code. The provider is a placeholder until the founder chooses one. */
+/** The configured email finder for server code: mock in development, Hunter in production (T36). */
 export function getEmailFinder(): EmailFinder {
   const env = getServerEnv();
   const { finder } = chooseEmailFinder(env);

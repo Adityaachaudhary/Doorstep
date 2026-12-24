@@ -24,7 +24,7 @@ const GOOD: EnvInput = {
   GOOGLE_GMAIL_REDIRECT_URI: "https://doorstep.app/api/gmail/callback",
   TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
   EMAIL_FINDER_PROVIDER: "hunter",
-  EMAIL_FINDER_API_KEY: "finder-key",
+  HUNTER_API_KEY: "hunter-key",
   JOB_SOURCES_ENABLED: "greenhouse,lever",
   SCRAPER_SOURCES_ENABLED: "",
   LINKEDIN_PROFILE_FETCH: "disabled",
@@ -99,7 +99,8 @@ describe("checkProductionEnv", () => {
   it("rejects mock providers and sources", () => {
     expect(names({ ...GOOD, EMAIL_FINDER_PROVIDER: "mock" })).toContain("EMAIL_FINDER_PROVIDER");
     expect(names({ ...GOOD, EMAIL_FINDER_PROVIDER: "none" }, "warn")).toContain("EMAIL_FINDER_PROVIDER");
-    expect(names({ ...GOOD, EMAIL_FINDER_API_KEY: "" })).toContain("EMAIL_FINDER_API_KEY");
+    expect(names({ ...GOOD, HUNTER_API_KEY: "" })).toContain("HUNTER_API_KEY");
+    expect(names({ ...GOOD, EMAIL_FINDER_PROVIDER: "clearbit" })).toContain("EMAIL_FINDER_PROVIDER");
     expect(names({ ...GOOD, JOB_SOURCES_ENABLED: "greenhouse,mock" })).toContain("JOB_SOURCES_ENABLED");
   });
 

@@ -119,7 +119,7 @@ describe("chooseEmailFinder", () => {
     expect(chooseEmailFinder({ EMAIL_FINDER_PROVIDER: "" })).toEqual({ finder: null, reason: "off" });
     expect(chooseEmailFinder({ EMAIL_FINDER_PROVIDER: "none" })).toEqual({ finder: null, reason: "off" });
     expect(chooseEmailFinder({})).toEqual({ finder: null, reason: "off" });
-    expect(chooseEmailFinder({ EMAIL_FINDER_PROVIDER: "hunter" })).toEqual({
+    expect(chooseEmailFinder({ EMAIL_FINDER_PROVIDER: "clearbit" })).toEqual({
       finder: null,
       reason: "unknown_provider",
     });
@@ -273,6 +273,9 @@ describe("Supabase lookup store", () => {
               full_name: null,
               title: "Recruiter",
               source: "real",
+              role_kind: null,
+              verified_at: null,
+              found_from: null,
             },
           ],
         },

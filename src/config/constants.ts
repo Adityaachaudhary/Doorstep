@@ -36,14 +36,26 @@ export const CONTACTS = {
   lookupTtlDays: 30,
   lookupsPerDay: 200,
   routePendingMaxHours: 24,
-  /** Companies one `lookup-contacts` call looks up (Cron calls it every minute; task T15). */
-  lookupsPerCall: 5,
+  /**
+   * Companies one `lookup-contacts` call looks up (Cron calls it every minute; task T15). Three, so that
+   * three slow Hunter lookups (search plus verifications, T36) still end inside the Edge Function's
+   * 150-second wall-clock limit.
+   */
+  lookupsPerCall: 3,
   /** A failed lookup is tried again after this long. */
   errorRetryMinutes: 60,
   /** Most contacts kept per company from one lookup; valid ones first. */
   maxContactsPerCompany: 5,
-  /** One provider call may take this long before it counts as failed. */
-  providerTimeoutMs: 15_000,
+  /** One company's whole lookup may take this long before it counts as failed. */
+  providerTimeoutMs: 45_000,
+  /** Hunter (task T36): addresses read by one Domain Search (the Free plan allows at most 10). */
+  hunterSearchLimit: 10,
+  /** Hunter: most addresses verified for one company before giving up (each costs a credit). */
+  hunterMaxVerifications: 3,
+  /** Hunter: timeout for one HTTP request (the verifier answers within 20 s, with 202 if unfinished). */
+  hunterRequestTimeoutMs: 21_000,
+  /** Hunter: no new verification starts after this much of a company's lookup has passed. */
+  hunterVerifyBudgetMs: 15_000,
 } as const;
 
 export const JOB_SEARCH = {

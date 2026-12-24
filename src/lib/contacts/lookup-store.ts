@@ -29,6 +29,9 @@ export function toContactRow(contact: FoundContact) {
     full_name: contact.fullName ?? null,
     title: contact.title ?? null,
     source: contact.source,
+    role_kind: contact.roleKind ?? null,
+    verified_at: contact.verifiedAt ?? null,
+    found_from: contact.foundFrom ?? null,
   };
 }
 

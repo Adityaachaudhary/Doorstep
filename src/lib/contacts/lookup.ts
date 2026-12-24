@@ -63,12 +63,19 @@ export interface LookupSummary {
   notFound: number;
   failed: number;
   contactsStored: number;
+  /** Provider requests and credits used in this run (counts only; T36). */
+  providerRequests: number;
+  providerCredits: number;
   /** Short reasons for failures, no company names or addresses, such as "timeout" or "db_42883". */
   errors: string[];
 }
 
 function failureReason(error: unknown): string {
   if (error instanceof Error && error.name === "TimeoutError") return "timeout";
+  // Provider errors carry a short reason, such as HunterError "quota" (T36).
+  if (error instanceof Error && "reason" in error && typeof error.reason === "string") {
+    return `provider_${error.reason}`;
+  }
   if (error && typeof error === "object" && "code" in error && typeof error.code === "string") {
     return `db_${error.code}`;
   }
@@ -101,6 +108,8 @@ export async function runContactLookups(input: {
     notFound: 0,
     failed: 0,
     contactsStored: 0,
+    providerRequests: 0,
+    providerCredits: 0,
     errors,
   };
   // Lookups off: nothing is claimed or counted, and jobs reach Apply directly through the timeout.
@@ -137,6 +146,11 @@ export async function runContactLookups(input: {
         summary.errors.push(failureReason(failError));
       }
     }
+  }
+  const stats = finder.stats?.();
+  if (stats) {
+    summary.providerRequests = stats.requests;
+    summary.providerCredits = stats.creditsUsed;
   }
   return summary;
 }

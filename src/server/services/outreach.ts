@@ -295,7 +295,7 @@ export interface OutreachDraftView {
   errorCode: string | null;
   flags: ReviewFlags;
   job: { id: string; title: string; company: string };
-  contact: { name: string; title: string; email: string; emailStatus: EmailStatus };
+  contact: { name: string; title: string; email: string; emailStatus: EmailStatus; foundFrom: string | null };
   gmail: { connected: boolean; address: string | null };
   sending: { allowed: boolean; dailyCap: number; planName: string };
 }
@@ -307,7 +307,7 @@ export async function getOutreachDraft(userId: string, id: string): Promise<Outr
     .from("outreach_messages")
     .select(
       "id,status,subject,body,scheduled_for,approved_at,sent_at,error_code,ai_flags,job_id," +
-        "job:jobs(title,company_name),contact:contacts(full_name,title,email,email_status)",
+        "job:jobs(title,company_name),contact:contacts(full_name,title,email,email_status,found_from)",
     )
     .eq("user_id", userId)
     .eq("id", id)
@@ -334,6 +334,7 @@ export async function getOutreachDraft(userId: string, id: string): Promise<Outr
       title: string | null;
       email: string;
       email_status: EmailStatus;
+      found_from: string | null;
     }>;
   };
   const [gmail, sending] = await Promise.all([getGmailConnection(userId), sendingAllowance(userId)]);
@@ -355,6 +356,7 @@ export async function getOutreachDraft(userId: string, id: string): Promise<Outr
       title: contact?.title ?? "",
       email: contact?.email ?? "",
       emailStatus: contact?.email_status ?? "unknown",
+      foundFrom: contact?.found_from ?? null,
     },
     gmail: { connected: Boolean(gmail && !gmail.revokedAt), address: gmail?.googleEmail ?? null },
     sending,

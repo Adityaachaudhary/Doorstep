@@ -28,9 +28,9 @@ export const mockEmailFinder: EmailFinder = {
     if (bucket === 0) return [];
     const domain = mockDomainFor(companyName, companyDomain);
     const names = [
-      { fullName: "Priya Nair", title: "Head of Product" },
-      { fullName: "Daniel Okafor", title: "Engineering Manager" },
-      { fullName: "Mei Tanaka", title: "Talent Partner" },
+      { fullName: "Priya Nair", title: "Head of Product", roleKind: "leader" as const },
+      { fullName: "Daniel Okafor", title: "Engineering Manager", roleKind: "leader" as const },
+      { fullName: "Mei Tanaka", title: "Talent Partner", roleKind: "hiring" as const },
     ];
     const pick = names[parseInt(hash.slice(4, 8), 16) % names.length]!;
     return [

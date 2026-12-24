@@ -132,7 +132,10 @@ Structured profile JSON shape (validated by Zod in `lib/ai/schemas/profile.ts`):
 | title | text null | |
 | email | text | lowercase |
 | email_status | email_status | |
-| source | text | provider id |
+| source | text | provider id (`mock`, `hunter`) |
+| role_kind | text null | `founder`, `leader`, `hiring` or `generic` (T36, migration 0027) |
+| verified_at | timestamptz null | when the provider last verified the address |
+| found_from | text null | the http(s) page the address was seen on, or `hunter.io`; shown in the draft editor |
 | found_at | timestamptz | |
 | Unique | (company_id, email) | |
 

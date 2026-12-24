@@ -1,8 +1,8 @@
 import type { EmailFinder } from "./types";
 
 /**
- * Placeholder for the real email-finder provider (task T15; the founder has not chosen one yet, PRD.md
- * section 14). It is not registered, so it can never run. To add the real provider:
+ * Template for another email-finder provider (task T15). Hunter is the real provider (T36, `hunter.ts`).
+ * This placeholder is not registered, so it can never run. To add another provider:
  *
  * 1. Get the founder's approval for the provider and record it in docs/Memory.md (terms, cost, data use).
  * 2. Copy this file to `<provider>.ts` and implement `findContacts` with plain `fetch` (it must also run in

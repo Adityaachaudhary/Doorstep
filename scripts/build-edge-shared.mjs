@@ -51,6 +51,7 @@ const FILES = {
   "src/lib/matching/search-store.ts": "search-store.ts",
   "src/lib/contacts/types.ts": "contacts-types.ts",
   "src/lib/contacts/mock.ts": "contacts-mock.ts",
+  "src/lib/contacts/hunter.ts": "contacts-hunter.ts",
   "src/lib/contacts/clean.ts": "contacts-clean.ts",
   "src/lib/contacts/catalog.ts": "contacts-catalog.ts",
   "src/lib/contacts/lookup.ts": "contacts-lookup.ts",

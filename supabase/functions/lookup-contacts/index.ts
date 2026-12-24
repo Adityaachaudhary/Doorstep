@@ -18,6 +18,7 @@ serveReported("lookup-contacts", async (req, report) => {
   const { finder, reason } = chooseEmailFinder({
     EMAIL_FINDER_PROVIDER: Deno.env.get("EMAIL_FINDER_PROVIDER") ?? "",
     EMAIL_FINDER_API_KEY: Deno.env.get("EMAIL_FINDER_API_KEY") || undefined,
+    HUNTER_API_KEY: Deno.env.get("HUNTER_API_KEY") || undefined,
   });
 
   try {

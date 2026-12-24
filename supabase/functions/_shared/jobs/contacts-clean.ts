@@ -1,7 +1,7 @@
 // GENERATED from src/lib/contacts/clean.ts by scripts/build-edge-shared.mjs. Do not edit: change the source and rerun.
 import type { EmailStatus } from "./domain.ts";
 import { MOCK_EMAIL_TLD } from "./contacts-mock.ts";
-import type { FoundContact } from "./contacts-types.ts";
+import type { ContactRoleKind, FoundContact } from "./contacts-types.ts";
 
 /**
  * Checks provider output before it is stored (task T15). Provider data is untrusted: every address must be
@@ -30,6 +30,26 @@ const cleanText = (value: unknown): string | undefined => {
   return text ? text.slice(0, 200) : undefined;
 };
 
+const ROLE_KINDS: readonly ContactRoleKind[] = ["founder", "leader", "hiring", "generic"];
+
+/** An ISO date or time, or undefined. */
+const cleanDate = (value: unknown): string | undefined =>
+  typeof value === "string" && !Number.isNaN(Date.parse(value)) ? new Date(value).toISOString() : undefined;
+
+/** An http(s) page address (shown to the user as a link) or the bare service name "hunter.io". */
+function cleanFoundFrom(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  if (text === "hunter.io") return text;
+  if (text.length > 500 || /[\u0000- ]/.test(text)) return undefined;
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function domainAllowed(emailDomain: string, opts: CleanOptions): boolean {
   if (opts.providerId === "mock") return emailDomain.endsWith(MOCK_EMAIL_TLD);
   const company = opts.companyDomain.toLowerCase().replace(/^www\./, "");
@@ -49,6 +69,9 @@ export function cleanContacts(found: readonly FoundContact[], opts: CleanOptions
       fullName: cleanText(contact.fullName),
       title: cleanText(contact.title),
       source: opts.providerId,
+      roleKind: ROLE_KINDS.includes(contact.roleKind as ContactRoleKind) ? contact.roleKind : undefined,
+      verifiedAt: cleanDate(contact.verifiedAt),
+      foundFrom: cleanFoundFrom(contact.foundFrom),
     };
     const existing = byEmail.get(email);
     if (!existing || RANK[emailStatus] < RANK[existing.emailStatus]) {
@@ -56,6 +79,8 @@ export function cleanContacts(found: readonly FoundContact[], opts: CleanOptions
         ...cleaned,
         fullName: cleaned.fullName ?? existing?.fullName,
         title: cleaned.title ?? existing?.title,
+        roleKind: cleaned.roleKind ?? existing?.roleKind,
+        foundFrom: cleaned.foundFrom ?? existing?.foundFrom,
       });
     }
   }

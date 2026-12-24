@@ -13,6 +13,7 @@ import { Panel } from "@/components/ui/panel";
 import { useToast } from "@/components/ui/toast";
 import { OUTREACH } from "@/config/constants";
 import type { ReviewFlags } from "@/lib/applications/review";
+import { describeFoundFrom } from "@/lib/contacts/found-from";
 import type { ActionResult } from "@/lib/errors";
 import {
   OPT_OUT_PREVIEW,
@@ -57,7 +58,14 @@ export function DraftEditor({
   body: string;
   scheduledFor: string | null;
   flags: ReviewFlags;
-  contact: { name: string; title: string; email: string; company: string; emailStatus: string };
+  contact: {
+    name: string;
+    title: string;
+    email: string;
+    company: string;
+    emailStatus: string;
+    foundFrom: string | null;
+  };
   gmail: { connected: boolean; address: string | null };
   sending: { allowed: boolean; dailyCap: number; planName: string };
 }) {
@@ -129,6 +137,7 @@ export function DraftEditor({
             <StatusBadge status={status} />
           </div>
           <p className="text-body-sm text-fg-muted">To: {contact.email}</p>
+          <FoundFrom value={contact.foundFrom} />
           <p className="text-body-sm text-fg-muted">
             From:{" "}
             {gmail.connected && gmail.address ? (
@@ -306,3 +315,27 @@ function SkipButton({
     </Dialog>
   );
 }
+
+/** Where the address came from (T36): a public page as a link, or the finder service by name. */
+function FoundFrom({ value }: { value: string | null }) {
+  const source = describeFoundFrom(value);
+  if (!source) return null;
+  return (
+    <p className="text-body-sm text-fg-muted">
+      Found on:{" "}
+      {source.href ? (
+        <a
+          href={source.href}
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+          className="text-primary underline underline-offset-4"
+        >
+          {source.label}
+        </a>
+      ) : (
+        source.label
+      )}
+    </p>
+  );
+}
+

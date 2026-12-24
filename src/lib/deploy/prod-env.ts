@@ -130,8 +130,9 @@ export function checkProductionEnv(env: EnvInput): EnvFinding[] {
   if (finder === "mock")
     error("EMAIL_FINDER_PROVIDER", "is the mock provider (it only finds .example addresses)");
   else if (finder === "none") warn("EMAIL_FINDER_PROVIDER", "is none: every job will be Apply directly");
-  else if (!value(env, "EMAIL_FINDER_API_KEY"))
-    error("EMAIL_FINDER_API_KEY", "is missing for the chosen provider");
+  else if (finder === "hunter") {
+    if (!value(env, "HUNTER_API_KEY")) error("HUNTER_API_KEY", "is missing for the Hunter email finder");
+  } else error("EMAIL_FINDER_PROVIDER", "is not a known provider (mock, hunter or none)");
 
   // Job sources.
   const sources = list(value(env, "JOB_SOURCES_ENABLED") || "mock");

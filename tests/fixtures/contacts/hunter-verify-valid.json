@@ -1,0 +1,8 @@
+{
+  "data": {
+    "status": "valid", "score": 98, "email": "raj@northwind.test", "regexp": true, "gibberish": false,
+    "disposable": false, "webmail": false, "mx_records": true, "smtp_server": true, "smtp_check": true,
+    "accept_all": false, "block": false, "verification": { "date": "2026-12-21", "status": "valid" }, "sources": []
+  },
+  "meta": { "params": { "email": "raj@northwind.test" } }
+}

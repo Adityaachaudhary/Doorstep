@@ -49,6 +49,7 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T33 | Done in code, not closed | 2026-12-15: hosting decided (Vercel Hobby plus the current Supabase project, D-055); runbook and launch checklist in `docs/Deployment.md`; production env checker `scripts/check-prod-env.mjs`; security headers. Closes when the founder finishes the launch steps and the production end-to-end run passes |
 | T29 | Done (code) | 2026-12-15: founder approved building scraping of public job platforms (legal advice not yet received; recorded in Memory.md section 4). Worker frame in `worker/`: gate, polite fetcher (robots.txt, delays, honest user agent, stop on block, no logins), runner on the shared sync path, runbook and hosting notes in `worker/README.md`. No site is approved, so nothing runs |
 | T30 | Not started | Needs a per-site approval with legal advice in Memory.md section 4 |
+| T36 | Done (code) | 2026-12-24: `HunterEmailFinder` (one Domain Search with `provenance=found`, order founder, leader, hiring, generic careers inbox; Email Verifier in that order until one is valid, at most 3; accept-all is risky; inferred addresses never used), `EMAIL_FINDER_PROVIDER=hunter` with `HUNTER_API_KEY`, credits counted in the run summary, "Found on" in the draft editor. Migration 0027 (`contacts.role_kind`, `verified_at`, `found_from`). Not yet run against the live API (needs the founder's key) |
 
 ---
 
@@ -322,20 +323,68 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Deliverables: migration for a `company_boards` table (company, domain, country, ATS kind, board token, Keka portal, status, last checked) with RLS (service role only); a detector that, given a domain or company name, tries the Greenhouse, Lever, Ashby, Workable, SmartRecruiters and Keka endpoints and records the one that answers; crawl sources read their boards from the table instead of `config/job-boards.ts` (the file seeds it); discovery feeds that add companies: employers seen in Adzuna, Himalayas, Remote OK and HN results, and the YC company directory (yc-oss `companies/all.json`, hiring companies only).
 - Acceptance: a new company found by any source gets a direct ATS feed within one day when it has one; a board that stops answering is paused, not deleted; migration tests pass.
 
-### [ ] T36. Real email finder: Hunter (M)
+### [x] T36. Real email finder: Hunter (M)
 - Depends on: T15
 - Deliverables: `HunterEmailFinder` behind the `EmailFinder` interface (Domain Search with role hints such as founder, CEO, CTO, engineering, talent; Email Verifier for the chosen address), `EMAIL_FINDER_PROVIDER=hunter`, credit use logged as counts; tests with recorded responses.
+- Contact order: founder or CEO, then CTO or engineering lead, then talent or HR, then a generic hiring or careers inbox. If the first choice is not verified, try the next (backup contact). Keep only addresses on the company's own domain with status valid; accept-all is risky and never sent to; never build an address from a name pattern (D-038).
+- Migration 0027: `contacts.role_kind` (founder, leader, hiring, generic), `verified_at`, `found_from` (the page or service the address came from, shown in the draft editor). `source` already holds mock or hunter.
+- Env: `HUNTER_API_KEY` in `env.ts`, `.env.example` and `prod-env.ts`; `hunter.ts` in the Edge copy list. Tests with recorded Hunter responses in `tests/fixtures/contacts/`.
 - Acceptance: only verified addresses on the company's domain are stored (D-038 rules unchanged); the daily cap and per-company cache hold; works on Hunter Free.
 
 ### [ ] T37. Company leads: outreach without a posted job (L)
 - Depends on: T35, T36. Decision: D-058
 - Deliverables: migration for `company_leads` (company, signal kind, signal date, signal summary, source link, founders) and lead matches per user; outreach emails reference either a job or a lead; the draft prompt uses the signal ("raised a Series A last week"); leads under the Outreach tab with a "No job posted" badge; scoring of leads against the user's profile (industry, stage, location, skills in the company description).
+- "Less crowded" founders: a service-only table `recipient_load` (SHA-256 hash of the address, sends in the last 30 days across all users, last send date; no plain addresses). The lead scorer ranks a contact lower at 3 or more sends and hides it at 6 or more.
+- Signals with dates: each lead shows why it is there ("raised a Series A on 12 Dec") with a link; the draft prompt opens with that signal.
 - Acceptance: a user can draft, approve and send an email for a lead exactly as for a job; opt-out, caps and approval rules unchanged; no lead is shown without a dated, linked signal.
 
 ### [ ] T38. Signal feeds for leads (M per feed)
 - Depends on: T37
 - Deliverables: YC directory (hiring companies, batch as the signal, founder names), HN "Who is hiring?" posts written by founders, Indian startup funding news (daily roundups; read each site's terms first and record them in `Memory.md`), Product Hunt launches through its API.
 - Acceptance: each feed records its terms; signals older than 60 days are not shown; the same company from two feeds is one lead.
+
+## Phase 12: Follow-ups, own companies and growth (added 2026-12-24)
+
+### [ ] T39. Follow-ups, replies and bounces (L)
+- Depends on: T22
+- Step 1 (works with the current `gmail.send` scope):
+  - Migration 0028 on `outreach_messages`: `rfc_message_id`, `followup_step` (0, 1 or 2), `due_at`, `replied_at`, `bounced_at`; functions `mark_outreach_replied(id)` and `mark_outreach_bounced(id)`. A reply cancels every pending follow-up in that thread. A bounce adds the address to `suppression_list` with reason `bounce`, marks the contact invalid, and queues a lookup for the next contact.
+  - Threading: `buildRawMessage` gets an optional Message-ID that Doorstep creates and stores for each first email, plus In-Reply-To and References for follow-ups; `send.ts` passes the stored `gmail_thread_id` so the follow-up lands in the same Gmail thread (`gmail.send` cannot read the sent message back).
+  - Schedule: `followupDays: [4, 8]` replaces `followupAfterDays: 5`. A Cron step writes the follow-up draft when it is due.
+  - Approval: each follow-up is a draft that needs one tap to approve, with a "Follow-up ready" notification (rules.md section 8 unchanged).
+  - Prompt `outreach-followup.ts`: at most 60 words, no new claims.
+  - UI: "Mark as replied" and "Mark as bounced" on the outreach list and detail, a Replied status, reply count and reply rate on the dashboard; Settings uses `followups_enabled`.
+  - Limits: follow-ups count toward the daily cap but not the monthly `outreach_sent` total.
+- Step 2 (later, only once paying users justify Google's yearly security assessment for the restricted `gmail.metadata` scope): read Gmail history, match In-Reply-To against `rfc_message_id`, mailer-daemon messages are bounces, messages from the company's domain are replies.
+
+### [ ] T40. Your own target companies (M)
+- Depends on: T35 (leads part: T37)
+- Migration: `user_target_companies` (user, domain, name, status pending, board found, lead or none, linked board or lead), RLS owner only.
+- Flow: a box under Outreach to paste company names, domains or careers links; a server action normalizes them and calls `add_company_candidates` and `detectBoard` (T35). A company with a board feeds its jobs into the user's matches; one without a board becomes a lead once T37 is in.
+- Limit: 25 a day on Free and 200 on paid plans, counted under `leads_unlocked`.
+
+### [ ] T41. Writing rules and resume attachment (M)
+- Depends on: T21
+- Migration: `user_writing_rules` (user, kind sign-off, fact, avoid, subject style or other, text); a new rule of the same kind replaces the old one; RLS owner only.
+- Prompt: the draft prompt adds the rules and the draft check treats them as true facts. "Save as rule" in the draft editor; Settings lists the rules.
+- Attachment: `buildRawMessage` builds multipart/mixed with the resume as a PDF (the stored upload when it is a PDF, otherwise one made with pdf-lib), an `attach_resume` setting, 2 MB cap; the prompt no longer says "no attachments".
+
+### [ ] T42. Preview before sign-up and a daily digest (M)
+- Depends on: T14
+- Preview: public `/start` with a 5-question quiz (role, level, location, remote, India or abroad); security-definer `preview_matches(filters)` returns up to 10 shared jobs with limited columns, rate limited by IP, no AI call; answers kept in a cookie and filled into onboarding after sign-up.
+- Digest: Edge Function `send-digest` runs daily and emails new matches since the last digest with an unsubscribe link. Needs a transactional email provider (new dependency, founder approval) and brings in notification preferences from the V1.1 backlog.
+
+### [ ] T43. Visa sponsorship filter (M)
+- Depends on: T16
+- Data: US Department of Labor H-1B employer disclosure data and the UK register of licensed sponsors, imported quarterly.
+- Migration: `sponsor_employers` (country, normalized name, last seen, source) and `companies.sponsored_in`, matched by name.
+- UI: structured work authorization choices ("needs sponsorship in US, UK"), a feed filter and a badge "Has sponsored before (public records)". Name matching misses some companies, so the wording never promises sponsorship.
+
+### [ ] T44. Free resources and comparison pages (S to M)
+- Depends on: T11, T35
+- Public ATS checker (V1.1 backlog item), 3 checks a day per IP.
+- Hiring lists from `company_boards` (for example "Indian startups hiring on Greenhouse this week"): company names, job counts and links to the employer's own site only, never contacts.
+- Honest comparison pages (Backdoor, NextGenApply, Naukri) and cold email templates under `src/app/(marketing)`, reusing `landing-content.tsx`.
 
 ---
 

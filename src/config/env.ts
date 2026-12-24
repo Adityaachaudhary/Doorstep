@@ -60,6 +60,8 @@ const serverSchema = z.object({
   TOKEN_ENCRYPTION_KEY: z.string().min(1).optional(),
   EMAIL_FINDER_PROVIDER: z.string().default("mock"),
   EMAIL_FINDER_API_KEY: z.string().optional(),
+  /** Hunter (task T36), used when EMAIL_FINDER_PROVIDER=hunter. Server and Edge Functions only. */
+  HUNTER_API_KEY: z.string().min(1).optional(),
   JOB_SOURCES_ENABLED: z.string().default("mock"),
   SCRAPER_SOURCES_ENABLED: z.string().default(""),
   /** Adzuna job search API (T12). Free keys are for evaluation; a paid product needs Adzuna's licence. */

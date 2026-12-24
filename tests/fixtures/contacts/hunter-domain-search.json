@@ -1,0 +1,148 @@
+{
+  "data": {
+    "domain": "northwind.test",
+    "disposable": false,
+    "webmail": false,
+    "accept_all": false,
+    "pattern": "{first}",
+    "organization": "Northwind",
+    "linked_domains": [],
+    "emails": [
+      {
+        "value": "lena@northwind.test",
+        "type": "personal",
+        "provenance": "found",
+        "confidence": 88,
+        "sources": [
+          { "domain": "northwind.test", "uri": "https://northwind.test/careers", "extracted_on": "2026-03-02", "last_seen_on": "2026-11-20", "still_on_page": true }
+        ],
+        "first_name": "Lena",
+        "last_name": "Ortiz",
+        "position": "Talent Acquisition Partner",
+        "seniority": "senior",
+        "department": "hr",
+        "decision_maker": false,
+        "linkedin": null,
+        "twitter": null,
+        "phone_number": null,
+        "verification": { "date": "2026-10-01", "status": "valid" }
+      },
+      {
+        "value": "anika@northwind.test",
+        "type": "personal",
+        "provenance": "found",
+        "confidence": 94,
+        "sources": [
+          { "domain": "news.test", "uri": "https://news.test/old-article", "extracted_on": "2024-01-10", "last_seen_on": "2024-05-01", "still_on_page": false },
+          { "domain": "northwind.test", "uri": "https://northwind.test/about", "extracted_on": "2025-06-01", "last_seen_on": "2026-11-28", "still_on_page": true }
+        ],
+        "first_name": "Anika",
+        "last_name": "Rao",
+        "position": "Co-founder & CEO",
+        "seniority": "executive",
+        "department": "executive",
+        "decision_maker": true,
+        "linkedin": null,
+        "twitter": null,
+        "phone_number": null,
+        "verification": { "date": "2026-09-14", "status": "accept_all" }
+      },
+      {
+        "value": "meera@northwind.test",
+        "type": "personal",
+        "provenance": "inferred",
+        "confidence": 71,
+        "sources": [],
+        "first_name": "Meera",
+        "last_name": "Shah",
+        "position": "Founder",
+        "seniority": "executive",
+        "department": "executive",
+        "decision_maker": true,
+        "linkedin": null,
+        "twitter": null,
+        "phone_number": null,
+        "verification": null
+      },
+      {
+        "value": "raj@northwind.test",
+        "type": "personal",
+        "provenance": "found",
+        "confidence": 90,
+        "sources": [
+          { "domain": "github.test", "uri": "https://github.test/raj", "extracted_on": "2025-02-01", "last_seen_on": "2026-10-11", "still_on_page": true }
+        ],
+        "first_name": "Raj",
+        "last_name": "Iyer",
+        "position": "CTO",
+        "seniority": "executive",
+        "department": "it",
+        "decision_maker": true,
+        "linkedin": null,
+        "twitter": null,
+        "phone_number": null,
+        "verification": null
+      },
+      {
+        "value": "sam@northwind.test",
+        "type": "personal",
+        "provenance": "found",
+        "confidence": 85,
+        "sources": [],
+        "first_name": "Sam",
+        "last_name": "Lee",
+        "position": "Support Engineer",
+        "seniority": "junior",
+        "department": "support",
+        "decision_maker": false,
+        "linkedin": null,
+        "twitter": null,
+        "phone_number": null,
+        "verification": null
+      },
+      {
+        "value": "careers@northwind.test",
+        "type": "generic",
+        "provenance": "found",
+        "confidence": 95,
+        "sources": [
+          { "domain": "northwind.test", "uri": "https://northwind.test/jobs", "extracted_on": "2025-01-01", "last_seen_on": "2026-12-01", "still_on_page": true }
+        ],
+        "first_name": null,
+        "last_name": null,
+        "position": null,
+        "seniority": null,
+        "department": null,
+        "decision_maker": false,
+        "linkedin": null,
+        "twitter": null,
+        "phone_number": null,
+        "verification": null
+      },
+      {
+        "value": "info@northwind.test",
+        "type": "generic",
+        "provenance": "found",
+        "confidence": 97,
+        "sources": [],
+        "first_name": null,
+        "last_name": null,
+        "position": null,
+        "seniority": null,
+        "department": null,
+        "decision_maker": false,
+        "linkedin": null,
+        "twitter": null,
+        "phone_number": null,
+        "verification": null
+      }
+    ]
+  },
+  "meta": {
+    "results": 7,
+    "results_approximate": false,
+    "limit": 10,
+    "offset": 0,
+    "params": { "domain": "northwind.test", "company": null, "type": null, "seniority": null, "department": null, "decision_maker": null }
+  }
+}

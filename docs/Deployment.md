@@ -36,7 +36,7 @@ Copy every variable in `.env.example` with production values. Notes:
 - `GOOGLE_GMAIL_REDIRECT_URI`: exactly `NEXT_PUBLIC_APP_URL` + `/api/gmail/callback`.
 - `STRIPE_*`: live-mode keys and live Price ids.
 - `TOKEN_ENCRYPTION_KEY`: a **new** 32-byte base64 key (`openssl rand -base64 32`). The same value must be set as an Edge Function secret. If you change it later, every connected Gmail account must reconnect.
-- `EMAIL_FINDER_PROVIDER`: a real provider, not `mock`.
+- `EMAIL_FINDER_PROVIDER`: `hunter` (not `mock`), with `HUNTER_API_KEY`.
 - `JOB_SOURCES_ENABLED`: `greenhouse,lever` (add `adzuna` only with Adzuna's commercial licence).
 - `SCRAPER_SOURCES_ENABLED` empty and `LINKEDIN_PROFILE_FETCH=disabled`.
 - `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, and `SENTRY_ENVIRONMENT=production`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT=production`.
@@ -53,7 +53,7 @@ The checker prints variable names and problems only, never values, and exits wit
 
 ### Supabase Edge Function secrets (Dashboard > Edge Functions > Secrets)
 
-`APP_URL` (same as `NEXT_PUBLIC_APP_URL`), `CRON_SECRET` (new random value), `GROQ_API_KEY`, `GROQ_MODEL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `EMAIL_FINDER_PROVIDER`, `EMAIL_FINDER_API_KEY`, `JOB_SOURCES_ENABLED`, `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `ADZUNA_COUNTRY` (only with Adzuna), `SENTRY_DSN`, `SENTRY_ENVIRONMENT=production`, `ALERT_WEBHOOK_URL`. `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are provided by Supabase.
+`APP_URL` (same as `NEXT_PUBLIC_APP_URL`), `CRON_SECRET` (new random value), `GROQ_API_KEY`, `GROQ_MODEL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `EMAIL_FINDER_PROVIDER`, `HUNTER_API_KEY`, `JOB_SOURCES_ENABLED`, `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `ADZUNA_COUNTRY` (only with Adzuna), `SENTRY_DSN`, `SENTRY_ENVIRONMENT=production`, `ALERT_WEBHOOK_URL`. `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are provided by Supabase.
 
 ## 4. Deploy steps
 

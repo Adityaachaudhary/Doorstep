@@ -1,0 +1,8 @@
+{
+  "data": {
+    "status": "accept_all", "score": 72, "email": "anika@northwind.test", "regexp": true, "gibberish": false,
+    "disposable": false, "webmail": false, "mx_records": true, "smtp_server": true, "smtp_check": false,
+    "accept_all": true, "block": false, "verification": { "date": "2026-12-20", "status": "accept_all" }, "sources": []
+  },
+  "meta": { "params": { "email": "anika@northwind.test" } }
+}
