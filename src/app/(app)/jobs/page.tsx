@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { JobFiltersPanel } from "@/components/features/jobs/job-filters";
 import { RefreshJobsButton } from "@/components/features/job-search/refresh-jobs-button";
+import { LeadList } from "@/components/features/leads/lead-list";
 import { FeedList } from "@/components/features/jobs/feed-list";
 import { MobileFilters } from "@/components/features/jobs/mobile-filters";
 import { buttonVariants } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { requireUser } from "@/server/services/auth";
 import { loadSearchOverview } from "@/server/services/job-search";
 import { getJobFeed } from "@/server/services/jobs";
+import { listLeads, type LeadItem } from "@/server/services/leads";
 
 export const metadata: Metadata = { title: "Jobs" };
 
@@ -29,7 +31,12 @@ export default async function JobsPage({
 }) {
   const user = await requireUser();
   const filters = parseJobFilters(await searchParams);
-  const [feed, searchOverview] = await Promise.all([getJobFeed(filters), loadSearchOverview(user.id)]);
+  const showLeads = filters.category === "outreach" && !hasActiveFilters(filters);
+  const [feed, searchOverview, leads] = await Promise.all([
+    getJobFeed(filters),
+    loadSearchOverview(user.id),
+    showLeads ? listLeads(user.id).catch((): LeadItem[] => []) : Promise.resolve([] as LeadItem[]),
+  ]);
   const query = filtersToSearchParams(filters).toString();
   const filtered = hasActiveFilters(filters);
   const activeCount = [
@@ -112,6 +119,7 @@ export default async function JobsPage({
               <JobFiltersPanel filters={filters} idPrefix="filters-mobile" />
             </MobileFilters>
           </div>
+          {leads.length > 0 ? <LeadList items={leads} /> : null}
           {feed.items.length === 0 ? (
             <EmptyState
               title={empty.title}

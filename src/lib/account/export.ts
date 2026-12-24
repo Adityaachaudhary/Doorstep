@@ -52,6 +52,14 @@ export const EXPORT_TABLES: ExportTable[] = [
     order: ["matched_at", "job_id"],
   },
   {
+    key: "leadMatches",
+    table: "lead_matches",
+    select:
+      "lead_id,score,reasons,state,matched_at,lead:company_leads(signal_kind,signal_date,signal_summary,source_url,company:companies(name,domain))",
+    owner: "user_id",
+    order: ["matched_at", "lead_id"],
+  },
+  {
     key: "jobSearchRuns",
     table: "job_search_runs",
     select: "*",
@@ -69,7 +77,7 @@ export const EXPORT_TABLES: ExportTable[] = [
     key: "outreachEmails",
     table: "outreach_messages",
     select:
-      "id,job_id,contact_id,type,parent_message_id,subject,body,status,approved_at,scheduled_for,sent_at,error_code,created_at,updated_at,job:jobs(title,company_name),contact:contacts(full_name,title,email)",
+      "id,job_id,lead_id,contact_id,type,parent_message_id,followup_step,subject,body,status,approved_at,scheduled_for,sent_at,replied_at,bounced_at,error_code,created_at,updated_at,job:jobs(title,company_name),lead:company_leads(signal_summary,signal_date,company:companies(name)),contact:contacts(full_name,title,email)",
     owner: "user_id",
     order: ["created_at", "id"],
   },

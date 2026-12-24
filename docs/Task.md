@@ -50,6 +50,8 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 | T29 | Done (code) | 2026-12-15: founder approved building scraping of public job platforms (legal advice not yet received; recorded in Memory.md section 4). Worker frame in `worker/`: gate, polite fetcher (robots.txt, delays, honest user agent, stop on block, no logins), runner on the shared sync path, runbook and hosting notes in `worker/README.md`. No site is approved, so nothing runs |
 | T30 | Not started | Needs a per-site approval with legal advice in Memory.md section 4 |
 | T36 | Done (code) | 2026-12-24: `HunterEmailFinder` (one Domain Search with `provenance=found`, order founder, leader, hiring, generic careers inbox; Email Verifier in that order until one is valid, at most 3; accept-all is risky; inferred addresses never used), `EMAIL_FINDER_PROVIDER=hunter` with `HUNTER_API_KEY`, credits counted in the run summary, "Found on" in the draft editor. Migration 0027 (`contacts.role_kind`, `verified_at`, `found_from`). Not yet run against the live API (needs the founder's key) |
+| T39 | Step 1 done (code) | 2026-12-24: follow-up drafts at 4 and 8 days in the same Gmail thread (own Message-ID, In-Reply-To, References), Mark as replied and Mark as bounced, Replied filter and reply rate, Settings toggle. Migration 0028, `schedule-followups` Edge Function (D-064). Step 2 (reading Gmail) later |
+| T37 | Done (code) | 2026-12-24: company leads (one per company, newest dated and linked signal), lead matches scored in each job search, "Companies with news, no job posted" on the Outreach tab, Write email for a lead (counts a startup lead and a draft; the email opens with the dated signal and never claims an open role), `recipient_load` (hashed recipients, ranked lower at 3 sends in 30 days, hidden at 6), lead companies looked up for contacts, follow-ups for lead emails. Migration 0029 (D-065). Nothing fills leads until T38 |
 
 ---
 
@@ -331,7 +333,8 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 - Env: `HUNTER_API_KEY` in `env.ts`, `.env.example` and `prod-env.ts`; `hunter.ts` in the Edge copy list. Tests with recorded Hunter responses in `tests/fixtures/contacts/`.
 - Acceptance: only verified addresses on the company's domain are stored (D-038 rules unchanged); the daily cap and per-company cache hold; works on Hunter Free.
 
-### [ ] T37. Company leads: outreach without a posted job (L)
+### [x] T37. Company leads: outreach without a posted job (L)
+- Done in code 2026-12-24 (D-065; migration 0029 written and checked locally, not yet on the hosted project). Leads appear once a T38 feed writes them through `upsert_company_lead`.
 - Depends on: T35, T36. Decision: D-058
 - Deliverables: migration for `company_leads` (company, signal kind, signal date, signal summary, source link, founders) and lead matches per user; outreach emails reference either a job or a lead; the draft prompt uses the signal ("raised a Series A last week"); leads under the Outreach tab with a "No job posted" badge; scoring of leads against the user's profile (industry, stage, location, skills in the company description).
 - "Less crowded" founders: a service-only table `recipient_load` (SHA-256 hash of the address, sends in the last 30 days across all users, last send date; no plain addresses). The lead scorer ranks a contact lower at 3 or more sends and hides it at 6 or more.

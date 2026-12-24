@@ -83,6 +83,8 @@ export interface DraftSource {
   linkedin: { text: string; profile: StructuredProfile } | null;
   job: { title: string; company: string; description: string };
   contact: { name: string; title: string };
+  /** A company lead (T37): the signal line ("Raised a Series A (12 Dec 2026)") and the user's target roles. */
+  lead?: { signal: string; targetRoles: string[] };
 }
 
 export interface GeneratedDraft {
@@ -104,6 +106,7 @@ export async function generateDraft(llm: LLMProvider, source: DraftSource): Prom
       linkedinJson: profileForPrompt(source.linkedin?.profile ?? null),
       job: source.job,
       contact: source.contact,
+      lead: source.lead,
     }),
     schema: draftOutputSchema,
     maxTokens: OUTREACH.draftMaxTokens,
@@ -122,6 +125,8 @@ export async function generateDraft(llm: LLMProvider, source: DraftSource): Prom
     source.contact.name,
     source.contact.title,
     source.candidateName,
+    source.lead?.signal ?? "",
+    ...(source.lead?.targetRoles ?? []),
   ];
   const items = [
     ...flagUnsupported("subject", draft.subject, sources),
@@ -175,6 +180,8 @@ export const OUTREACH_ERRORS: Record<string, [AppError["code"], string]> = {
   no_slot: ["CONFLICT", "No sending slot is free in the next weeks. Try again later."],
   invalid_transition: ["CONFLICT", "This email changed in the meantime. Reload the page."],
   not_found: ["NOT_FOUND", "This email was not found."],
+  lead_not_found: ["NOT_FOUND", "This company is no longer listed."],
+  lead_not_in_feed: ["NOT_FOUND", "This company is not in your list."],
   thread_closed: [
     "CONFLICT",
     "This thread is closed: you marked a reply or a bounce, so no follow-up is sent.",

@@ -39,10 +39,27 @@ export default async function OutreachDraftPage({ params }: { params: Promise<{ 
             </>
           ) : null}
           For{" "}
-          <Link href={`/jobs/${draft.job.id}`} className="underline underline-offset-4">
-            {[draft.job.title, draft.job.company].filter(Boolean).join(", ")}
-          </Link>
+          {draft.job.id ? (
+            <Link href={`/jobs/${draft.job.id}`} className="underline underline-offset-4">
+              {[draft.job.title, draft.job.company].filter(Boolean).join(", ")}
+            </Link>
+          ) : (
+            <>{draft.job.company || "a company"}, no job posted</>
+          )}
         </p>
+        {draft.lead ? (
+          <p className="mt-1 text-body-sm text-fg-muted">
+            Why this company: {draft.lead.signal}.{" "}
+            <a
+              href={draft.lead.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              className="underline underline-offset-4"
+            >
+              Source
+            </a>
+          </p>
+        ) : null}
       </div>
 
       {draft.status === "sent" && draft.sentAt ? (

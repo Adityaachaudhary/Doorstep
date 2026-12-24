@@ -6,6 +6,7 @@ Local check of supabase/migrations against an embedded Postgres with minimal Sup
 It checks that migrations apply, RLS isolates users, privileges block forged status changes, and the
 service-role functions behave. It does NOT replace testing against a real Supabase project.
 """
+import datetime
 import glob
 import json
 import os
@@ -1243,6 +1244,13 @@ def main():
 
     # --- T31: RLS suite over every table, two users (DATABASE.md section 5, rules.md section 12)
     as_role("postgres")
+    # T37: every existing user gets one lead match, so lead_matches is covered by the suite below.
+    rls_lead_co = add_company("Lead RLS Co", "leadrls.test")
+    cur.execute("""select public.upsert_company_lead(jsonb_build_object('company_id', %s::text, 'signal_kind', 'funding',
+                   'signal_date', current_date::text, 'signal_summary', 'Raised a seed round',
+                   'source_url', 'https://news.example/seed', 'source', 'mock'))""", (rls_lead_co,))
+    rls_lead = cur.fetchone()[0]
+    cur.execute("insert into public.lead_matches (user_id, lead_id, score) select id, %s, 50 from auth.users", (rls_lead,))
     cur.execute("""select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
                    where n.nspname = 'public' and c.relkind = 'r' order by 1""")
     all_tables = cur.fetchall()
@@ -1831,6 +1839,139 @@ def main():
           expect_error("insert into public.usage_counters (user_id, metric, period_start) values (%s, 'bogus', current_date)", (u1,)))
     check("the old starter plan name is gone",
           expect_error("select 'starter'::public.plan_tier"))
+
+    # --- T37: company leads and recipient load (migration 0029)
+    as_role("postgres")
+    check("migration 0029 can be run a second time",
+          not expect_error(open(os.path.join(ROOT, "supabase", "migrations", "0029_company_leads.sql")).read()))
+    la, lb = str(uuid.uuid4()), str(uuid.uuid4())
+    cur.execute("insert into auth.users (id, email, raw_user_meta_data) values (%s,'la@x.test','{\"full_name\":\"Lea A\"}'), (%s,'lb@x.test','{}')", (la, lb))
+    lco = add_company("Leadco", "leadco.test")
+    quiet_co = add_company("Quietco", "quietco.test")
+
+    def lead_json(company, date, summary="Raised a Series A", url="https://news.example/a", kind="funding"):
+        return json.dumps({"company_id": company, "signal_kind": kind, "signal_date": date, "signal_summary": summary,
+                           "source_url": url, "source": "mock", "description": "Payments in Go",
+                           "tags": ["fintech", " ", "go"], "founders": [{"name": "Mia", "title": "CEO"}]})
+
+    as_role("service_role")
+    cur.execute("select public.upsert_company_lead(%s::jsonb)", (lead_json(lco, "2026-12-10"),))
+    lead_id = cur.fetchone()[0]
+    cur.execute("select public.upsert_company_lead(%s::jsonb)", (lead_json(lco, "2026-11-01", "Old news"),))
+    check("one lead per company", cur.fetchone()[0] == lead_id)
+    cur.execute("select signal_summary, signal_date::text, tags from public.company_leads where id=%s", (lead_id,))
+    check("an older signal does not replace a newer one", cur.fetchone() == ("Raised a Series A", "2026-12-10", ["fintech", "go"]))
+    cur.execute("select public.upsert_company_lead(%s::jsonb)", (lead_json(lco, (datetime.date.today()).isoformat(), "Launched on Product Hunt", kind="launch"),))
+    cur.execute("select signal_kind, signal_summary from public.company_leads where id=%s", (lead_id,))
+    check("a newer signal replaces the stored one", cur.fetchone() == ("launch", "Launched on Product Hunt"))
+    check("a lead needs a web link", expect_error("select public.upsert_company_lead(%s::jsonb)", (lead_json(quiet_co, "2026-12-10", url="javascript:x"),)))
+    check("a lead needs a one-line summary", expect_error("select public.upsert_company_lead(%s::jsonb)", (lead_json(quiet_co, "2026-12-10", summary="a\nb"),)))
+    check("a lead needs a signal date", expect_error("select public.upsert_company_lead(%s::jsonb)", (json.dumps({"company_id": quiet_co, "signal_kind": "funding", "signal_summary": "x", "source_url": "https://x.example", "source": "mock"}),)))
+
+    cur.execute("select id from public.company_leads where company_id=%s", (lco,))
+    cur.execute("select count(*) from public.lead_candidates(60, 500) where id=%s", (lead_id,))
+    check("a lead without a valid contact is not a candidate", cur.fetchone()[0] == 0)
+    as_role("postgres")
+    cur.execute("select public.upsert_company_lead(%s::jsonb)", (lead_json(quiet_co, datetime.date.today().isoformat()),))
+    quiet_lead = cur.fetchone()[0]
+    cur.execute("insert into public.contacts (company_id, full_name, email, email_status, source) values (%s,'Mia','mia@leadco.test','valid','mock') returning id", (lco,))
+    mia = cur.fetchone()[0]
+    cur.execute("insert into public.contacts (company_id, full_name, email, email_status, source) values (%s,'Quinn','quinn@quietco.test','valid','mock') returning id", (quiet_co,))
+    quinn = cur.fetchone()[0]
+
+    # The lead's companies are looked up even though no job is posted.
+    as_role("service_role")
+    cur.execute("update public.companies set contact_lookup_status='pending', contact_lookup_claimed_at=null where id=%s", (lco,))
+    cur.execute("select id from public.claim_contact_lookups(1000, 100000, 60)")
+    check("a company with a recent lead is looked up without a job", lco in [r[0] for r in cur.fetchall()])
+
+    # Recipient load: every send counts for the address, stored only as a hash.
+    as_role("postgres")
+    cur.execute("insert into public.gmail_connections (user_id, google_email, refresh_token_encrypted) values (%s,'lea@gmail.test','v1.enc.tok')", (la,))
+    cur.execute("""insert into public.jobs (source, source_kind, source_job_id, company_id, company_name, title, apply_url, dedupe_hash, route)
+                   values ('t37','api','l1',%s,'Leadco','Engineer','https://x.example','t37l1','outreach') returning id""", (lco,))
+    lead_job = cur.fetchone()[0]
+    for i in range(3):
+        cur.execute("insert into public.outreach_messages (user_id, job_id, contact_id, subject, body, status, approved_at, idempotency_key) values (%s,%s,%s,'s','b','sending',now(),%s) returning id",
+                    (lb, lead_job, mia, f"t37k{i}"))
+        mid = cur.fetchone()[0]
+        cur.execute("update public.outreach_messages set status='sent', sent_at=now() where id=%s", (mid,))
+        if i < 2:
+            cur.execute("update public.outreach_messages set status='cancelled' where id=%s", (mid,))
+    cur.execute("select column_name from information_schema.columns where table_schema='public' and table_name='recipient_load'")
+    check("recipient_load stores no address column", sorted(r[0] for r in cur.fetchall()) == ["email_hash", "last_sent_at", "recent_sends", "updated_at"])
+    cur.execute("select sends_30d from public.recipient_loads(array[public.recipient_hash(' MIA@leadco.test ')])")
+    check("each send to an address is counted once, by hash", cur.fetchone()[0] == 3)
+    cur.execute("select count(*) from public.recipient_load where email_hash like '%%leadco%%'")
+    check("the hash does not contain the address", cur.fetchone()[0] == 0)
+    cur.execute("select min_load, valid_contacts from public.lead_candidates(60, 500) where id=%s", (lead_id,))
+    check("the candidate carries the fewest recent sends", cur.fetchone() == (3, 1))
+    cur.execute("select count(*) from public.lead_candidates(60, 500) where id in (%s,%s)", (lead_id, quiet_lead))
+    check("leads with a valid contact are candidates", cur.fetchone()[0] == 2)
+
+    # Lead matches: saved per user; a match that no longer fits goes, a saved one stays.
+    as_role("service_role")
+    cur.execute("select public.save_lead_matches(%s, %s::jsonb)", (la, json.dumps([{"lead_id": lead_id, "score": 70, "reasons": ["Works with Go"]}, {"lead_id": quiet_lead, "score": 40}])))
+    check("lead matches are created", cur.fetchone()[0] == 2)
+    as_role("authenticated", la)
+    check("the user can save a lead", not expect_error("update public.lead_matches set state='saved' where lead_id=%s", (quiet_lead,)))
+    check("the user cannot change a lead score", expect_error("update public.lead_matches set score=100 where lead_id=%s", (lead_id,)))
+    cur.execute("select count(*) from public.company_leads")
+    check("the user sees only the leads they matched", cur.fetchone()[0] == 2)
+    check("the user cannot read recipient load", expect_error("select * from public.recipient_load"))
+    check("the user cannot write leads", expect_error("update public.company_leads set signal_summary='x' where id=%s", (lead_id,)))
+    for fn, args in (("upsert_company_lead", "'{}'::jsonb"), ("lead_candidates", "60, 5"),
+                     ("save_lead_matches", "gen_random_uuid(), '[]'::jsonb"), ("recipient_loads", "'{}'::text[]"),
+                     ("create_lead_outreach_draft", "gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 's', 'b', '{}'::jsonb")):
+        check(f"a user cannot call {fn}", expect_error(f"select public.{fn}({args})"))
+    as_role("authenticated", lb)
+    cur.execute("select count(*) from public.company_leads")
+    check("another user sees none of those leads", cur.fetchone()[0] == 0)
+    cur.execute("select count(*) from public.lead_matches where user_id=%s", (la,))
+    check("another user sees none of the lead matches", cur.fetchone()[0] == 0)
+    as_role("service_role")
+    cur.execute("select public.save_lead_matches(%s, '[]'::jsonb)", (la,))
+    cur.execute("select lead_id from public.lead_matches where user_id=%s", (la,))
+    check("an unsaved match that no longer fits is removed, a saved one stays", [r[0] for r in cur.fetchall()] == [quiet_lead])
+
+    # Drafts for a lead.
+    check("a lead draft needs the lead in the user's list",
+          expect_error("select public.create_lead_outreach_draft(%s,%s,%s,'Hi','Body','{}'::jsonb)", (la, lead_id, mia)))
+    check("a lead draft needs a contact at that company",
+          expect_error("select public.create_lead_outreach_draft(%s,%s,%s,'Hi','Body','{}'::jsonb)", (la, quiet_lead, mia)))
+    cur.execute("select id, job_id, lead_id, status from public.create_lead_outreach_draft(%s,%s,%s,'Backend roles','Hi Quinn','{\"version\":1,\"items\":[]}'::jsonb)", (la, quiet_lead, quinn))
+    ld = cur.fetchone()
+    check("a lead draft points at the lead, not a job", ld[1] is None and ld[2] == quiet_lead and ld[3] == "draft")
+    check("one open email per lead",
+          expect_error("select public.create_lead_outreach_draft(%s,%s,%s,'Again','Body','{}'::jsonb)", (la, quiet_lead, quinn)))
+    as_role("postgres")
+    check("an email cannot point at a job and a lead",
+          expect_error("update public.outreach_messages set job_id=%s where id=%s", (lead_job, ld[0])))
+    check("an email must point at a job or a lead",
+          expect_error("update public.outreach_messages set lead_id=null where id=%s", (ld[0],)))
+    as_role("authenticated", la)
+    cur.execute("select l.signal_summary from public.outreach_messages m join public.company_leads l on l.id = m.lead_id where m.id=%s", (ld[0],))
+    check("the user can read their email's lead", cur.fetchone() == ("Raised a Series A",))
+    cur.execute("select email from public.contacts where id=%s", (quinn,))
+    check("the user can read contacts at a matched lead", cur.fetchone() == ("quinn@quietco.test",))
+
+    # Approve and send it as any email; then a follow-up keeps the lead.
+    as_role("service_role")
+    cur.execute("select public.approve_outreach(%s,%s,25,0,9)", (la, ld[0]))
+    cur.execute("update public.outreach_messages set status='sending' where id=%s", (ld[0],))
+    cur.execute("select idempotency_key from public.outreach_messages where id=%s", (ld[0],))
+    cur.execute("select public.complete_outreach_send(%s,%s,'g-l','th-l','<l.doorstep@d.test>')", (ld[0], cur.fetchone()[0]))
+    check("a lead email is sent like any email", cur.fetchone()[0] is True)
+    cur.execute("select body from public.notifications where user_id=%s and type='outreach_sent'", (la,))
+    check("the sent note names the lead's company", cur.fetchone()[0] == "Your email to Quietco was sent from your Gmail.")
+    cur.execute("update public.outreach_messages set sent_at = now() - interval '5 days' where id=%s", (ld[0],))
+    cur.execute("select out_company, out_job_title from public.claim_due_followups('{4,8}', 50) where out_root_id=%s", (ld[0],))
+    check("a lead email gets its follow-up, with the company", cur.fetchone() == ("Quietco", ""))
+    cur.execute("select public.create_followup_draft(%s, 1, 'Re: Backend roles', 'Hi Quinn, following up', '{}'::jsonb, '{4,8}')", (ld[0],))
+    fl = cur.fetchone()[0]
+    cur.execute("select job_id, lead_id from public.outreach_messages where id=%s", (fl,))
+    check("the follow-up keeps the lead", cur.fetchone() == (None, quiet_lead))
+    as_role("postgres")
 
     conn.rollback()
     server.cleanup()

@@ -65,6 +65,22 @@ export const CONTACTS = {
   hunterVerifyBudgetMs: 15_000,
 } as const;
 
+/** Company leads: outreach to a company with a dated signal and no posted job (T37, D-058). */
+export const LEADS = {
+  /** A signal older than this is not shown and the lead is not matched. */
+  maxSignalAgeDays: 60,
+  /** Leads the matcher reads per search run, newest signal first. */
+  candidateLimit: 300,
+  minMatchScore: 30,
+  maxMatchesPerRun: 40,
+  /** Emails to one address from all Doorstep users in 30 days: ranked lower from here... */
+  busyRecipientSends: 3,
+  /** ...and never offered from here. */
+  hiddenRecipientSends: 6,
+  /** Points taken off a lead whose least-contacted person is busy. */
+  busyPenalty: 15,
+} as const;
+
 export const JOB_SEARCH = {
   minMatchScore: 35,
   maxQueriesPerRun: 8,

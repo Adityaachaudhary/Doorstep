@@ -48,6 +48,7 @@ const FILES = {
   "src/lib/matching/search-profile.ts": "search-profile.ts",
   "src/lib/matching/score.ts": "score.ts",
   "src/lib/matching/run-search.ts": "run-search.ts",
+  "src/lib/leads/score.ts": "leads-score.ts",
   "src/lib/matching/search-store.ts": "search-store.ts",
   "src/lib/contacts/types.ts": "contacts-types.ts",
   "src/lib/contacts/mock.ts": "contacts-mock.ts",

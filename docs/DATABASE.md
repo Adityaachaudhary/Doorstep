@@ -179,6 +179,40 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | matched_at | timestamptz | |
 | PK | (user_id, job_id) | |
 
+**company_leads** (T37, migration 0029: a company with a dated, linked signal and no posted job; one per company, written by the service role through `upsert_company_lead`, which keeps the newest signal)
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| company_id | uuid FK unique | |
+| signal_kind | text | `funding`, `yc_batch`, `hiring_post`, `launch`, `news` |
+| signal_date | date | required; leads older than 60 days are not matched or shown |
+| signal_summary | text | one line, at most 200 characters ("Raised a Series A") |
+| source_url | text | http(s) link to the source, required |
+| source | text | the feed that wrote it (`yc`, `hn`, `mock`, ...) |
+| description, location | text null | what the company does, where; used for scoring |
+| tags | text[] | at most 12 |
+| founders | jsonb | `[{name, title}]`, names only, never addresses |
+| is_active | boolean | |
+| created_at, updated_at | timestamptz | |
+
+**lead_matches** (T37: the user's company leads, like job_matches)
+| Column | Type | Notes |
+|---|---|---|
+| user_id | uuid FK | |
+| lead_id | uuid FK | |
+| score | numeric | 0 to 100 (`src/lib/leads/score.ts`) |
+| reasons | text[] | at most 5 short reasons shown in the list |
+| state | match_state | users may change only this column |
+| matched_at | timestamptz | |
+| PK | (user_id, lead_id) | `save_lead_matches` removes unsaved matches that no longer fit, unless the user wrote to that lead |
+
+**recipient_load** (T37, service role only: no policy, no grant to users)
+| Column | Type | Notes |
+|---|---|---|
+| email_hash | text PK | SHA-256 hex of the lowercased address; no address is stored |
+| recent_sends | timestamptz[] | sends by any user in the last 30 days (kept trimmed); counted by a trigger when an email becomes `sent` |
+| last_sent_at, updated_at | timestamptz | |
+
 **job_search_runs** (per-user search runs, also used to show progress)
 | Column | Type | Notes |
 |---|---|---|
@@ -281,7 +315,8 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 |---|---|---|
 | id | uuid PK | |
 | user_id | uuid FK | |
-| job_id | uuid FK | |
+| job_id | uuid FK null | the job; null for an email to a company lead (migration 0029) |
+| lead_id | uuid FK null | the company lead (T37); exactly one of `job_id` and `lead_id` is set |
 | contact_id | uuid FK | |
 | type | outreach_type | `initial` or `followup` (T39) |
 | parent_message_id | uuid FK null | the first email of the thread, for follow-ups |

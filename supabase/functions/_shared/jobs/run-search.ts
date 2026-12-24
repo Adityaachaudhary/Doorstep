@@ -1,12 +1,13 @@
 // GENERATED from src/lib/matching/run-search.ts by scripts/build-edge-shared.mjs. Do not edit: change the source and rerun.
 import { z } from "npm:zod@4.6.7";
-import { JOB_SEARCH, PREPARATION } from "./constants.ts";
+import { JOB_SEARCH, LEADS, PREPARATION } from "./constants.ts";
 import { dedupeJobs } from "./dedupe.ts";
 import { sha256Hex } from "./normalize.ts";
 import type { UpsertCounts } from "./sync.ts";
 import { syncErrorReason } from "./sync.ts";
 import type { HashedJob } from "./dedupe.ts";
 import type { JobSearchQuery, JobSource, NormalizedJob } from "./types.ts";
+import { scoreLead, type ScorableLead } from "./leads-score.ts";
 import { scoreJob } from "./score.ts";
 import type { Preferences, SearchProfile } from "./search-profile.ts";
 
@@ -56,6 +57,12 @@ export interface SearchRunStore {
   upsertJobs(jobs: HashedJob[]): Promise<UpsertCounts>;
   candidates(terms: string[], limit: number, maxAgeDays: number): Promise<CandidateJob[]>;
   saveMatches(userId: string, matches: Array<{ jobId: string; score: number }>): Promise<number>;
+  /** Company leads (T37). Optional: a store without them matches jobs only. */
+  leadCandidates?(maxAgeDays: number, limit: number): Promise<ScorableLead[]>;
+  saveLeadMatches?(
+    userId: string,
+    matches: Array<{ leadId: string; score: number; reasons: string[] }>,
+  ): Promise<number>;
   finish(runId: string, result: RunFinish): Promise<void>;
   /** Housekeeping for the Cron function: fail stuck runs, queue scheduled refreshes, claim queued runs. */
   recoverStuck(searchMinutes: number, prepareMinutes: number): Promise<void>;
@@ -195,6 +202,35 @@ async function searchSources(
   return reports;
 }
 
+/**
+ * Lead matches for this user (T37). Runs on every search; a failure here never fails the job search, it is
+ * only reported. Saving an empty list removes the user's unsaved lead matches that no longer fit.
+ */
+export async function matchLeads(
+  userId: string,
+  input: SearchInput,
+  store: SearchRunStore,
+  now: Date,
+): Promise<{ candidates: number; matched: number; created: number } | { error: string } | null> {
+  if (!store.leadCandidates || !store.saveLeadMatches) return null;
+  try {
+    const leads = await store.leadCandidates(LEADS.maxSignalAgeDays, LEADS.candidateLimit);
+    const matches = leads
+      .map((lead) => ({ lead, result: scoreLead(lead, input.profile, input.preferences, now) }))
+      .filter(
+        (m): m is { lead: ScorableLead; result: NonNullable<typeof m.result> } =>
+          m.result !== null && m.result.score >= LEADS.minMatchScore,
+      )
+      .sort((a, b) => b.result.score - a.result.score)
+      .slice(0, LEADS.maxMatchesPerRun)
+      .map((m) => ({ leadId: m.lead.id, score: m.result.score, reasons: m.result.reasons }));
+    const created = await store.saveLeadMatches(userId, matches);
+    return { candidates: leads.length, matched: matches.length, created };
+  } catch (error) {
+    return { error: syncErrorReason(error) };
+  }
+}
+
 export interface RunOutcome {
   runId: string;
   status: "completed" | "failed";
@@ -245,12 +281,13 @@ export async function processSearchRun(
       .sort((a, b) => b.score - a.score)
       .slice(0, JOB_SEARCH.maxMatchesPerRun);
     const matchesCreated = scored.length ? await store.saveMatches(run.userId, scored) : 0;
+    const leads = await matchLeads(run.userId, input, store, now);
 
     await store.finish(run.id, {
       status: "completed",
       jobsFound: scored.length,
       matchesCreated,
-      query: { terms, candidates: candidates.length, sources: sourceReports },
+      query: { terms, candidates: candidates.length, sources: sourceReports, leads },
       errorCode: null,
     });
     return {

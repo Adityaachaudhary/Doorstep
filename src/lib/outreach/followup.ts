@@ -68,9 +68,14 @@ export function templateFollowup(
   input: Pick<DueFollowup, "step" | "jobTitle" | "company" | "contactName" | "candidateName">,
 ): string {
   const hello = firstName(input.contactName) ? `Hi ${firstName(input.contactName)},` : "Hi there,";
-  const role = input.company
-    ? `the ${input.jobTitle} role at ${input.company}`
-    : `the ${input.jobTitle} role`;
+  // A company lead (T37) has no job title: the note is about working with the company.
+  const role = input.jobTitle
+    ? input.company
+      ? `the ${input.jobTitle} role at ${input.company}`
+      : `the ${input.jobTitle} role`
+    : input.company
+      ? `working with you at ${input.company}`
+      : "working with your team";
   const middle =
     input.step >= 2
       ? `I am following up one last time about ${role}. If someone else is the right person to talk to, I would be grateful for a pointer.`

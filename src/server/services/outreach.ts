@@ -5,6 +5,9 @@ import { getLLM, type LLMProvider } from "@/lib/ai";
 import type { StructuredProfile } from "@/lib/ai/schemas/profile";
 import { parseFlags, type ReviewFlags } from "@/lib/applications/review";
 import { selectContact } from "@/lib/contacts/select";
+import { sha256Hex } from "@/lib/jobs-sources/normalize";
+import { pickLeadContact } from "@/lib/leads/contact";
+import { signalLine } from "@/lib/leads/score";
 import { toStructuredProfile } from "@/lib/documents/resume-structure";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
@@ -220,6 +223,185 @@ export async function createOutreachDraft(
   return { id: (data as { id: string }).id };
 }
 
+async function openLeadDraftFor(userId: string, leadId: string): Promise<string | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("outreach_messages")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("lead_id", leadId)
+    .eq("type", "initial")
+    .neq("status", "cancelled")
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    logger.error("outreach.read_failed", { code: error.code });
+    throw new AppError("INTERNAL", "Your emails could not be loaded. Try again in a moment.");
+  }
+  return (data as { id: string } | null)?.id ?? null;
+}
+
+/**
+ * "Write email" on a company lead (T37, D-058). As for a job, but the email opens with the lead's dated
+ * signal, and it counts one startup lead as well as one draft (both given back when it cannot be made).
+ * The contact: valid, not opted out, not blocked by this user, and not written to by many job seekers lately
+ * (recipient_load, read by the service role as hashes only).
+ */
+export async function createLeadOutreachDraft(
+  userId: string,
+  leadId: string,
+  opts: { llm?: LLMProvider } = {},
+): Promise<{ id: string }> {
+  const existing = await openLeadDraftFor(userId, leadId);
+  if (existing) return { id: existing };
+
+  const supabase = await createClient();
+  const { data: leadRow, error: leadError } = await supabase
+    .from("company_leads")
+    .select("id,company_id,signal_summary,signal_date,description,is_active,company:companies(name)")
+    .eq("id", leadId)
+    .maybeSingle();
+  if (leadError) {
+    logger.error("outreach.lead_failed", { code: leadError.code });
+    throw new AppError("INTERNAL", "This company could not be loaded. Try again in a moment.");
+  }
+  const lead = leadRow as unknown as {
+    company_id: string;
+    signal_summary: string;
+    signal_date: string;
+    description: string | null;
+    is_active: boolean;
+    company: JoinedJob<{ name: string }>;
+  } | null;
+  if (!lead || !lead.is_active) throw new AppError("NOT_FOUND", "This company is no longer listed.");
+  const companyName = one(lead.company)?.name ?? "";
+
+  const admin = createAdminClient();
+  const [{ data: contactRows }, { data: candidate }] = await Promise.all([
+    admin
+      .from("contacts")
+      .select("id,email,email_status,full_name,title,found_at,role_kind")
+      .eq("company_id", lead.company_id)
+      .eq("email_status", "valid")
+      .limit(50),
+    supabase.from("candidate_profiles").select("target_roles").eq("user_id", userId).maybeSingle(),
+  ]);
+  const rows = (contactRows ?? []) as Array<{
+    id: string;
+    email: string;
+    email_status: EmailStatus;
+    full_name: string | null;
+    title: string | null;
+    found_at: string | null;
+    role_kind: string | null;
+  }>;
+  const emails = rows.map((c) => c.email.toLowerCase());
+  const hashes = await Promise.all(emails.map((e) => sha256Hex(e.trim())));
+  const [suppressedRows, blockedRows, loadRows] = emails.length
+    ? await Promise.all([
+        admin.from("suppression_list").select("email").in("email", emails),
+        admin.from("user_do_not_contact").select("email").eq("user_id", userId).in("email", emails),
+        admin.rpc("recipient_loads", { p_hashes: hashes }),
+      ])
+    : [{ data: [] }, { data: [] }, { data: [] }];
+  const blocked = new Set(
+    [
+      ...((suppressedRows.data ?? []) as Array<{ email: string }>),
+      ...((blockedRows.data ?? []) as Array<{ email: string }>),
+    ].map((r) => r.email),
+  );
+  const loads = new Map(
+    ((loadRows.data ?? []) as Array<{ email_hash: string; sends_30d: number }>).map((r) => [
+      r.email_hash,
+      Number(r.sends_30d) || 0,
+    ]),
+  );
+  const targetRoles = ((candidate as { target_roles?: string[] } | null)?.target_roles ?? []).filter(Boolean);
+  const contact = pickLeadContact(
+    rows
+      .map((c, i) => ({
+        id: c.id,
+        email: c.email,
+        emailStatus: c.email_status,
+        fullName: c.full_name,
+        title: c.title,
+        foundAt: c.found_at,
+        roleKind: c.role_kind,
+        load: loads.get(hashes[i] ?? "") ?? 0,
+      }))
+      .filter((c) => !blocked.has(c.email.toLowerCase())),
+    targetRoles[0] ?? "",
+  );
+  if (!contact) {
+    throw new AppError(
+      "NOT_FOUND",
+      "No verified contact who is free to hear from you is available right now.",
+    );
+  }
+
+  const inputs = await draftInputs(userId);
+  if (!inputs.resume) throw new AppError("VALIDATION", "Upload your resume in Profile first.");
+  const llm = opts.llm ?? getLLM();
+
+  await consumeUsage(
+    userId,
+    "leads_unlocked",
+    (plan) =>
+      `You have used all ${plan.limits.leads_unlocked} startup leads on the ${plan.name} plan this month.`,
+  );
+  try {
+    await consumeUsage(
+      userId,
+      "drafts_generated",
+      (plan) =>
+        `You have used all ${plan.limits.drafts_generated} email drafts on the ${plan.name} plan this month.`,
+    );
+  } catch (error) {
+    await refundUsage(userId, "leads_unlocked");
+    throw error;
+  }
+  const refundBoth = async () => {
+    await refundUsage(userId, "drafts_generated");
+    await refundUsage(userId, "leads_unlocked");
+  };
+
+  let draft;
+  try {
+    draft = await generateDraft(llm, {
+      candidateName: inputs.name,
+      resume: inputs.resume,
+      linkedin: inputs.linkedin,
+      job: { title: "", company: companyName, description: lead.description ?? "" },
+      contact: { name: contact.fullName ?? "", title: contact.title ?? "" },
+      lead: { signal: signalLine(lead.signal_summary, lead.signal_date), targetRoles },
+    });
+  } catch (error) {
+    await refundBoth();
+    if (error instanceof AppError && error.code === "VALIDATION") throw error;
+    logger.error("outreach.draft_failed", { code: error instanceof AppError ? error.code : "unknown" });
+    throw new AppError("AI_FAILED", "The AI could not write this email this time. Try again.");
+  }
+
+  const { data, error } = await admin.rpc("create_lead_outreach_draft", {
+    p_user_id: userId,
+    p_lead_id: leadId,
+    p_contact_id: contact.id,
+    p_subject: draft.subject,
+    p_body: draft.body,
+    p_ai_flags: draft.flags,
+  });
+  if (error || !data) {
+    await refundBoth();
+    if (error?.message === "draft_exists") {
+      const id = await openLeadDraftFor(userId, leadId);
+      if (id) return { id };
+    }
+    throw toAppError(error?.message, "outreach.lead_create_failed", error?.code);
+  }
+  logger.info("outreach.lead_drafted", { flags: draft.flags.items.length });
+  return { id: (data as { id: string }).id };
+}
+
 export interface OutreachListItem {
   id: string;
   status: OutreachStatus;
@@ -246,8 +428,8 @@ export async function listOutreach(
   let query = supabase
     .from("outreach_messages")
     .select(
-      "id,status,subject,updated_at,scheduled_for,sent_at,followup_step,replied_at,bounced_at," +
-        "job:jobs(title,company_name),contact:contacts(full_name)",
+      "id,status,subject,updated_at,scheduled_for,sent_at,followup_step,replied_at,bounced_at,lead_id," +
+        "job:jobs(title,company_name),lead:company_leads(company:companies(name)),contact:contacts(full_name)",
     )
     .order("updated_at", { ascending: false })
     .limit(200);
@@ -286,7 +468,9 @@ export async function listOutreach(
       followup_step: number | null;
       replied_at: string | null;
       bounced_at: string | null;
+      lead_id: string | null;
       job: JoinedJob<{ title: string; company_name: string }>;
+      lead: JoinedJob<{ company: JoinedJob<{ name: string }> }>;
       contact: JoinedJob<{ full_name: string | null }>;
     }>
   ).map((r) => ({
@@ -299,8 +483,8 @@ export async function listOutreach(
     updatedAt: r.updated_at,
     scheduledFor: r.scheduled_for,
     sentAt: r.sent_at,
-    jobTitle: one(r.job)?.title ?? "Job",
-    company: one(r.job)?.company_name ?? "",
+    jobTitle: r.lead_id ? "No job posted" : (one(r.job)?.title ?? "Job"),
+    company: one(r.job)?.company_name ?? one(one(r.lead)?.company ?? null)?.name ?? "",
     contactName: one(r.contact)?.full_name ?? "",
   }));
   return { items, counts };
@@ -321,7 +505,9 @@ export interface OutreachDraftView {
   sentAt: string | null;
   errorCode: string | null;
   flags: ReviewFlags;
-  job: { id: string; title: string; company: string };
+  /** id is null for an email to a company lead (T37). */
+  job: { id: string | null; title: string; company: string };
+  lead: { signal: string; sourceUrl: string } | null;
   contact: { name: string; title: string; email: string; emailStatus: EmailStatus; foundFrom: string | null };
   gmail: { connected: boolean; address: string | null };
   sending: { allowed: boolean; dailyCap: number; planName: string };
@@ -333,7 +519,8 @@ export async function getOutreachDraft(userId: string, id: string): Promise<Outr
   const { data, error } = await supabase
     .from("outreach_messages")
     .select(
-      "id,status,subject,body,scheduled_for,approved_at,sent_at,error_code,ai_flags,job_id," +
+      "id,status,subject,body,scheduled_for,approved_at,sent_at,error_code,ai_flags,job_id,lead_id," +
+        "lead:company_leads(signal_summary,signal_date,source_url,company:companies(name))," +
         "followup_step,parent_message_id,replied_at,bounced_at," +
         "job:jobs(title,company_name),contact:contacts(full_name,title,email,email_status,found_from)",
     )
@@ -355,7 +542,14 @@ export async function getOutreachDraft(userId: string, id: string): Promise<Outr
     sent_at: string | null;
     error_code: string | null;
     ai_flags: unknown;
-    job_id: string;
+    job_id: string | null;
+    lead_id: string | null;
+    lead: JoinedJob<{
+      signal_summary: string;
+      signal_date: string;
+      source_url: string;
+      company: JoinedJob<{ name: string }>;
+    }>;
     followup_step: number | null;
     parent_message_id: string | null;
     replied_at: string | null;
@@ -371,6 +565,7 @@ export async function getOutreachDraft(userId: string, id: string): Promise<Outr
   };
   const [gmail, sending] = await Promise.all([getGmailConnection(userId), sendingAllowance(userId)]);
   const job = one(row.job);
+  const lead = one(row.lead);
   const contact = one(row.contact);
   return {
     id: row.id,
@@ -386,7 +581,14 @@ export async function getOutreachDraft(userId: string, id: string): Promise<Outr
     sentAt: row.sent_at,
     errorCode: row.error_code,
     flags: parseFlags(row.ai_flags),
-    job: { id: row.job_id, title: job?.title ?? "Job", company: job?.company_name ?? "" },
+    job: {
+      id: row.job_id,
+      title: row.lead_id ? "No job posted" : (job?.title ?? "Job"),
+      company: job?.company_name ?? one(lead?.company ?? null)?.name ?? "",
+    },
+    lead: lead
+      ? { signal: signalLine(lead.signal_summary, lead.signal_date), sourceUrl: lead.source_url }
+      : null,
     contact: {
       name: contact?.full_name ?? "",
       title: contact?.title ?? "",

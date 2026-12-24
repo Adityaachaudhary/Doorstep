@@ -63,6 +63,7 @@ describe("export", () => {
       "linkedin_imports",
       "ats_checks",
       "job_matches",
+      "lead_matches",
       "job_search_runs",
       "direct_applications",
       "outreach_messages",

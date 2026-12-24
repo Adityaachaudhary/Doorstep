@@ -39,11 +39,20 @@ export interface DashboardData {
 }
 
 type JoinedJob = { title: string; company_name: string } | { title: string; company_name: string }[] | null;
-const jobOf = (j: JoinedJob) => (Array.isArray(j) ? j[0] : j);
-const titled = <T extends { job: JoinedJob }>(r: T) => ({
-  title: jobOf(r.job)?.title ?? "Job",
-  company: jobOf(r.job)?.company_name ?? "",
-});
+type JoinedLead =
+  | { company: { name: string } | { name: string }[] | null }
+  | Array<{ company: { name: string } | { name: string }[] | null }>
+  | null;
+const first = <T>(j: T | T[] | null | undefined): T | null | undefined => (Array.isArray(j) ? j[0] : j);
+const jobOf = (j: JoinedJob) => first(j);
+/** A lead email (T37) has no job: its title says so and the company comes from the lead. */
+const titled = <T extends { job: JoinedJob; lead?: JoinedLead }>(r: T) => {
+  const leadCompany = first(first(r.lead ?? null)?.company ?? null)?.name;
+  return {
+    title: jobOf(r.job)?.title ?? (leadCompany ? "No job posted" : "Job"),
+    company: jobOf(r.job)?.company_name ?? leadCompany ?? "",
+  };
+};
 
 /**
  * Counts, recent items and activity for the dashboard. RLS limits every query to the signed-in user. Each
@@ -80,7 +89,7 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
       .from("outreach_messages")
       .select(
         "id,status,type,created_at,updated_at,approved_at,sent_at,replied_at,bounced_at,error_code," +
-          "job:jobs(title,company_name)",
+          "job:jobs(title,company_name),lead:company_leads(company:companies(name))",
       )
       .order("updated_at", { ascending: false })
       .limit(DASHBOARD.activityRows),
@@ -106,7 +115,7 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
 
   const outreach = (
     (outreachRows.data ?? []) as unknown as Array<
-      Omit<OutreachActivityRow, "title" | "company"> & { job: JoinedJob }
+      Omit<OutreachActivityRow, "title" | "company"> & { job: JoinedJob; lead: JoinedLead }
     >
   ).map((r) => ({ ...r, ...titled(r) }));
   const applications = (
