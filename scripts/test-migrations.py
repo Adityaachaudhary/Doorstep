@@ -1253,6 +1253,8 @@ def main():
     cur.execute("insert into public.lead_matches (user_id, lead_id, score) select id, %s, 50 from auth.users", (rls_lead,))
     # T40: every existing user gets one target company, so user_target_companies is covered too.
     cur.execute("insert into public.user_target_companies (user_id, input, name) select id, 'RLS Target', 'RLS Target' from auth.users")
+    # T41: every existing user gets one writing rule, so user_writing_rules is covered too.
+    cur.execute("insert into public.user_writing_rules (user_id, kind, text) select id, 'other', 'RLS rule' from auth.users")
     cur.execute("""select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
                    where n.nspname = 'public' and c.relkind = 'r' order by 1""")
     all_tables = cur.fetchall()
@@ -2129,6 +2131,85 @@ def main():
     check("a user can remove their own company", cur.rowcount == 1)
     as_role("anon")
     check("anon cannot read target companies", expect_error("select * from public.user_target_companies"))
+    as_role("postgres")
+
+    # --- T41: writing rules and the resume attachment (migration 0032)
+    check("migration 0032 can be run a second time",
+          not expect_error(open(os.path.join(ROOT, "supabase", "migrations", "0032_writing_rules_attachments.sql")).read()))
+    wa, wb = str(uuid.uuid4()), str(uuid.uuid4())
+    cur.execute("insert into auth.users (id, email, raw_user_meta_data) values (%s,'wa@x.io','{}'), (%s,'wb@x.io','{}')", (wa, wb))
+    cur.execute("insert into public.user_writing_rules (user_id, kind, text) values (%s, 'sign_off', 'Best, Wa')", (wa,))
+    check("one rule per kind", expect_error("insert into public.user_writing_rules (user_id, kind, text) values (%s, 'sign_off', 'Cheers')", (wa,)))
+    cur.execute("""insert into public.user_writing_rules (user_id, kind, text) values (%s, 'sign_off', 'Cheers, Wa')
+                   on conflict (user_id, kind) do update set text = excluded.text""", (wa,))
+    cur.execute("select text from public.user_writing_rules where user_id = %s and kind = 'sign_off'", (wa,))
+    check("a new rule replaces the old one of the same kind", cur.fetchone() == ("Cheers, Wa",))
+    check("an unknown kind is refused", expect_error("insert into public.user_writing_rules (user_id, kind, text) values (%s, 'tone', 'x')", (wa,)))
+    check("a rule is one line", expect_error("insert into public.user_writing_rules (user_id, kind, text) values (%s, 'fact', E'a\\nb')", (wa,)))
+    check("a rule is at most 300 characters",
+          expect_error("insert into public.user_writing_rules (user_id, kind, text) values (%s, 'fact', repeat('x', 301))", (wa,)))
+    cur.execute("insert into public.user_writing_rules (user_id, kind, text) values (%s, 'fact', 'I moved to Pune')", (wb,))
+
+    # The resume attachment on a draft first email.
+    wco = add_company("Attach Co", "attachco.test")
+    wjob = add_job("attach-1", wco, "Analyst")
+    cur.execute("insert into public.contacts (company_id, full_name, email, email_status, source) values (%s, 'Kim Attach', 'kim@attachco.test', 'valid', 'mock') returning id", (wco,))
+    wcontact = cur.fetchone()[0]
+    cur.execute("""insert into public.outreach_messages (user_id, job_id, contact_id, subject, body, attach_resume)
+                   values (%s,%s,%s,'s','b',true) returning id""", (wa, wjob, wcontact))
+    wmsg = cur.fetchone()[0]
+    path = f"{wa}/resume/cv.pdf"
+
+    def set_attachment(user, mid, p, name="Wa - Resume.pdf", size=1000):
+        cur.execute("select public.set_outreach_attachment(%s, %s, %s, %s, %s)", (user, mid, p, name, size))
+        return cur.fetchone()[0]
+
+    check("a path outside the user's folder is refused", expect_error("select public.set_outreach_attachment(%s, %s, %s, 'a.pdf', 10)", (wa, wmsg, f"{wb}/resume/cv.pdf")))
+    check("a path that climbs out of the folder is refused",
+          expect_error("select public.set_outreach_attachment(%s, %s, %s, 'a.pdf', 10)", (wa, wmsg, f"{wa}/../{wb}/cv.pdf")))
+    check("another user's email cannot get a file", set_attachment(wb, wmsg, f"{wb}/resume/cv.pdf") is False)
+    check("the owner's draft first email gets the file", set_attachment(wa, wmsg, path) is True)
+    check("a file over 2 MB is refused", expect_error("select public.set_outreach_attachment(%s, %s, %s, 'a.pdf', 2097153)", (wa, wmsg, path)))
+    check("a name that is not a PDF is refused", expect_error("select public.set_outreach_attachment(%s, %s, %s, 'a.exe', 10)", (wa, wmsg, path)))
+    wjob2 = add_job("attach-2", wco, "Analyst")
+    cur.execute("insert into public.outreach_messages (user_id, job_id, contact_id, subject, body) values (%s,%s,%s,'s','b') returning id", (wa, wjob2, wcontact))
+    plain = cur.fetchone()[0]
+    check("an email not marked to carry the resume gets no file", set_attachment(wa, plain, path) is False)
+    cur.execute("select * from public.outreach_attachment(%s)", (wmsg,))
+    check("a draft is not read for sending", cur.fetchone() is None)
+    cur.execute("update public.outreach_messages set status = 'sending', approved_at = now() where id = %s", (wmsg,))
+    cur.execute("select * from public.outreach_attachment(%s)", (wmsg,))
+    check("send-outreach reads the stored file of a claimed email", cur.fetchone() == (True, path, "Wa - Resume.pdf", 1000))
+    check("a sending email cannot get a new file", set_attachment(wa, wmsg, f"{wa}/generated/x.pdf") is False)
+    cur.execute("update public.outreach_messages set status = 'draft', approved_at = null where id = %s", (wmsg,))
+    cur.execute("select attach_resume, attachment_path, attachment_name, attachment_bytes from public.outreach_messages where id = %s", (wmsg,))
+    check("back to draft clears the file but keeps the setting", cur.fetchone() == (True, None, None, None))
+    cur.execute("select public.outreach_failure_text('attachment_unavailable')")
+    check("the missing attachment has its own failure text", "resume could not be attached" in cur.fetchone()[0])
+    cur.execute("select attach_resume from public.candidate_profiles where user_id = %s", (wa,))
+    row = cur.fetchone()
+    check("the attach setting starts off", row is None or row[0] is False)
+
+    as_role("authenticated", wa)
+    cur.execute("select count(*) from public.user_writing_rules where user_id = %s", (wb,))
+    check("a user cannot see another user's rules", cur.fetchone()[0] == 0)
+    cur.execute("insert into public.user_writing_rules (user_id, kind, text) values (%s, 'avoid', 'No jargon')", (wa,))
+    check("a user can add their own rule", cur.rowcount == 1)
+    check("a user cannot add a rule for someone else",
+          expect_error("insert into public.user_writing_rules (user_id, kind, text) values (%s, 'avoid', 'x')", (wb,)))
+    cur.execute("update public.user_writing_rules set text = 'Hacked' where user_id = %s", (wb,))
+    check("a user cannot change another user's rule", cur.rowcount == 0)
+    cur.execute("delete from public.user_writing_rules where user_id = %s", (wb,))
+    check("a user cannot remove another user's rule", cur.rowcount == 0)
+    cur.execute("delete from public.user_writing_rules where kind = 'avoid'")
+    check("a user can remove their own rule", cur.rowcount == 1)
+    check("a user cannot mark an email to carry the resume", expect_error("update public.outreach_messages set attach_resume = true where id = %s", (plain,)))
+    check("a user cannot point an email at a file", expect_error("update public.outreach_messages set attachment_path = %s where id = %s", (path, plain)))
+    check("a user cannot run set_outreach_attachment",
+          expect_error("select public.set_outreach_attachment(%s, %s, %s, 'a.pdf', 10)", (wa, wmsg, path)))
+    check("a user cannot run outreach_attachment", expect_error("select * from public.outreach_attachment(%s)", (wmsg,)))
+    as_role("anon")
+    check("anon cannot read writing rules", expect_error("select * from public.user_writing_rules"))
     as_role("postgres")
 
     conn.rollback()

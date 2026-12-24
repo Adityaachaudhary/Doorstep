@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DraftEditor } from "@/components/features/outreach/draft-editor";
+import { SaveRule } from "@/components/features/outreach/save-rule";
 import { RetrySendButton } from "@/components/features/outreach/retry-send-button";
 import { ThreadMarks } from "@/components/features/outreach/thread-marks";
 import { LocalTime } from "@/components/ui/local-time";
@@ -130,7 +131,9 @@ export default async function OutreachDraftPage({ params }: { params: Promise<{ 
           contact={{ ...draft.contact, company: draft.job.company }}
           gmail={draft.gmail}
           sending={draft.sending}
+          attachResume={draft.attachResume}
         />
+        {draft.status === "draft" ? <SaveRule /> : null}
       </div>
     </>
   );

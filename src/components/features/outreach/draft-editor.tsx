@@ -51,6 +51,7 @@ export function DraftEditor({
   contact,
   gmail,
   sending,
+  attachResume = false,
 }: {
   id: string;
   status: OutreachStatus;
@@ -68,6 +69,7 @@ export function DraftEditor({
   };
   gmail: { connected: boolean; address: string | null };
   sending: { allowed: boolean; dailyCap: number; planName: string };
+  attachResume?: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -194,6 +196,11 @@ export function DraftEditor({
           <p className="text-caption">Added to every email (cannot be removed)</p>
           <p>{OPT_OUT_PREVIEW}</p>
         </div>
+        {attachResume ? (
+          <p className="text-body-sm text-fg-muted">
+            Your resume is attached as a PDF. It is prepared when you approve the email.
+          </p>
+        ) : null}
 
         {formError ? (
           <p role="alert" className="text-body-sm text-danger">
@@ -338,4 +345,3 @@ function FoundFrom({ value }: { value: string | null }) {
     </p>
   );
 }
-

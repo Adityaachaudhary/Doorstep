@@ -247,7 +247,7 @@ describe("lead drafts (T37)", () => {
     expect(prompt).toContain("Do not say or suggest the company has an open role.");
     expect(prompt).toContain('"Backend Engineer"');
     expect(prompt).not.toContain("ravi@private.example");
-    expect(outreachDraftPrompt.version).toBe(2);
+    expect(outreachDraftPrompt.version).toBe(3);
   });
 
   it("treats the signal's numbers and the target role as known facts", async () => {

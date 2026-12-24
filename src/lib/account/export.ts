@@ -60,6 +60,13 @@ export const EXPORT_TABLES: ExportTable[] = [
     order: ["matched_at", "lead_id"],
   },
   {
+    key: "writingRules",
+    table: "user_writing_rules",
+    select: "id,kind,text,created_at,updated_at",
+    owner: "user_id",
+    order: ["created_at", "id"],
+  },
+  {
     key: "targetCompanies",
     table: "user_target_companies",
     select: "id,input,domain,name,status,checked_at,created_at",

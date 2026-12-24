@@ -72,5 +72,14 @@ export function createSupabaseSendStore(client: RpcClient): SendStore {
     async release(id, key, retryMinutes) {
       await call(client, "release_outreach_send", { p_id: id, p_key: key, p_retry_minutes: retryMinutes });
     },
+    async attachment(id) {
+      const rows = await call<Array<{
+        attach: boolean | null;
+        path: string | null;
+        name: string | null;
+      }> | null>(client, "outreach_attachment", { p_id: id });
+      const row = rows?.[0];
+      return row ? { attach: row.attach === true, path: row.path ?? null, name: row.name ?? null } : null;
+    },
   };
 }

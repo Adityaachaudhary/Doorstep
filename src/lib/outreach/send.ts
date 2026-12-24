@@ -1,6 +1,11 @@
 import { OUTREACH } from "@/config/constants";
 import { PLANS } from "@/config/plans";
-import { buildRawMessage, formatAddress } from "@/lib/gmail/mime";
+import {
+  buildRawMessage,
+  formatAddress,
+  MAX_ATTACHMENT_BYTES,
+  type MessageAttachment,
+} from "@/lib/gmail/mime";
 import type { MailSender, NotSentCode } from "@/lib/gmail/send";
 
 /**
@@ -46,7 +51,15 @@ export type SendFailure =
   | "recipient_blocked"
   | "gmail_not_connected"
   | "plan_no_sending"
-  | "monthly_limit";
+  | "monthly_limit"
+  | "attachment_unavailable";
+
+/** The file a claimed email carries (T41): `attach` with no file means the file is missing. */
+export interface AttachmentInfo {
+  attach: boolean;
+  path: string | null;
+  name: string | null;
+}
 
 export interface SendStore {
   claim(options: ClaimOptions): Promise<ClaimedSend[]>;
@@ -59,6 +72,8 @@ export interface SendStore {
   fail(id: string, key: string, code: SendFailure, unknown: boolean): Promise<void>;
   /** Nothing was sent, temporary cause: back to approved, tried again after `retryMinutes`. */
   release(id: string, key: string, retryMinutes: number): Promise<void>;
+  /** The resume attachment of a claimed email (T41). Optional: a store without it sends text only. */
+  attachment?(id: string): Promise<AttachmentInfo | null>;
 }
 
 export interface SendSummary {
@@ -108,7 +123,12 @@ export function newMessageId(appUrl: string, random: () => string = () => crypto
 }
 
 /** The email exactly as it is sent: the user's approved text plus the fixed opt-out footer. */
-export function buildOutgoingRaw(message: ClaimedSend, appUrl: string, messageId?: string): string {
+export function buildOutgoingRaw(
+  message: ClaimedSend,
+  appUrl: string,
+  messageId?: string,
+  attachment?: MessageAttachment,
+): string {
   return buildRawMessage({
     from: formatAddress(message.fromName, message.fromEmail),
     to: message.to,
@@ -118,7 +138,28 @@ export function buildOutgoingRaw(message: ClaimedSend, appUrl: string, messageId
     messageId,
     inReplyTo: message.isFollowup ? (message.inReplyTo ?? undefined) : undefined,
     references: message.isFollowup ? message.references : undefined,
+    attachment: message.isFollowup ? undefined : attachment,
   });
+}
+
+/**
+ * Loads the stored resume a claimed email must carry. Null: nothing to attach. Throws when the email should
+ * carry a file that cannot be read, so it is failed (refunded) and never sent without the resume it mentions.
+ */
+async function loadAttachment(
+  message: ClaimedSend,
+  store: SendStore,
+  loadFile: ((path: string) => Promise<Uint8Array | null>) | undefined,
+): Promise<MessageAttachment | undefined> {
+  if (message.isFollowup || !store.attachment) return undefined;
+  const info = await store.attachment(message.id);
+  if (!info || !info.attach) return undefined;
+  if (!info.path || !info.name || !loadFile) throw new Error("attachment_unavailable");
+  const data = await loadFile(info.path);
+  if (!data || data.byteLength === 0 || data.byteLength > MAX_ATTACHMENT_BYTES) {
+    throw new Error("attachment_unavailable");
+  }
+  return { filename: info.name, data };
 }
 
 export async function runSends(input: {
@@ -126,6 +167,8 @@ export async function runSends(input: {
   sender: MailSender;
   appUrl: string;
   options?: ClaimOptions;
+  /** Reads a stored file (the resume PDF) by its storage path (T41). */
+  loadFile?: (path: string) => Promise<Uint8Array | null>;
 }): Promise<SendSummary> {
   const claimed = await input.store.claim(input.options ?? defaultClaimOptions());
   const summary: SendSummary = {
@@ -154,10 +197,20 @@ export async function runSends(input: {
       }
     };
 
+    let attachment: MessageAttachment | undefined;
+    try {
+      attachment = await loadAttachment(message, input.store, input.loadFile);
+    } catch {
+      await record("failed", "attachment_unavailable", () =>
+        input.store.fail(message.id, message.idempotencyKey, "attachment_unavailable", false),
+      );
+      continue;
+    }
+
     let raw: string;
     const rfcMessageId = newMessageId(input.appUrl);
     try {
-      raw = buildOutgoingRaw(message, input.appUrl, rfcMessageId);
+      raw = buildOutgoingRaw(message, input.appUrl, rfcMessageId, attachment);
     } catch {
       await record("failed", "invalid_message", () =>
         input.store.fail(message.id, message.idempotencyKey, "invalid_message", false),
@@ -213,6 +266,8 @@ export const SEND_FAILURE_MESSAGES: Record<string, string> = {
   plan_no_sending: "Your plan does not include sending. Nothing was sent.",
   monthly_limit: "You reached this month's sending limit on your plan. Nothing was sent.",
   invalid_message: "This email could not be prepared for sending. Nothing was sent. Edit it and try again.",
+  attachment_unavailable:
+    "Your resume could not be attached. Nothing was sent. Check your resume in Profile, then approve the email again.",
   google_unavailable: "Google could not be reached. Nothing was sent. Try again.",
   internal: "Something went wrong before sending. Nothing was sent. Try again.",
   thread_closed: "This follow-up was not sent because the thread was marked as replied or bounced.",

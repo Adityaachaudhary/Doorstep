@@ -1,5 +1,5 @@
 // GENERATED from src/lib/gmail/mime.ts by scripts/build-edge-shared.mjs. Do not edit: change the source and rerun.
-import { utf8ToBase64, utf8ToBase64Url } from "./base64.ts";
+import { bytesToBase64, utf8ToBase64, utf8ToBase64Url } from "./base64.ts";
 
 /** Build an RFC 2822 message for the Gmail API (users.messages.send expects base64url "raw"). */
 
@@ -16,7 +16,18 @@ export interface RawMessageInput {
   inReplyTo?: string;
   /** For a follow-up: every earlier Message-ID of the thread, oldest first. */
   references?: readonly string[];
+  /** The user's resume as a PDF (T41). The message becomes multipart/mixed. */
+  attachment?: MessageAttachment;
 }
+
+export interface MessageAttachment {
+  /** Plain file name ending in .pdf. */
+  filename: string;
+  data: Uint8Array;
+}
+
+/** Gmail's own limit is 25 MB; Doorstep keeps resumes small so the email is not flagged. */
+export const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
 
 const CRLF = "\r\n";
 
@@ -66,10 +77,31 @@ export function assertMessageId(value: string, name: string): string {
 
 /** Wrap base64 at 76 characters as MIME requires. */
 function wrapBase64(text: string): string {
-  return utf8ToBase64(text).replace(/(.{76})/g, `$1${CRLF}`);
+  return wrap(utf8ToBase64(text));
 }
 
-export function buildRawMessage(input: RawMessageInput): string {
+function wrap(base64: string): string {
+  return base64.replace(/(.{76})/g, `$1${CRLF}`);
+}
+
+const FILENAME_RE = /^[A-Za-z0-9 ._()-]{1,100}\.pdf$/;
+
+export function assertAttachment(a: MessageAttachment): MessageAttachment {
+  if (!FILENAME_RE.test(a.filename)) throw new Error("Invalid attachment name");
+  if (a.data.byteLength < 5 || a.data.byteLength > MAX_ATTACHMENT_BYTES)
+    throw new Error("Invalid attachment size");
+  // Every PDF starts with "%PDF-".
+  const magic = String.fromCharCode(...a.data.subarray(0, 5));
+  if (magic !== "%PDF-") throw new Error("Attachment is not a PDF");
+  return a;
+}
+
+/** A boundary that cannot appear in base64 text (it contains characters base64 never uses). */
+export function mimeBoundary(random: () => string = () => crypto.randomUUID()): string {
+  return `=_doorstep_${random().replace(/[^A-Za-z0-9]/g, "")}`;
+}
+
+export function buildRawMessage(input: RawMessageInput, boundary: string = mimeBoundary()): string {
   const footer = buildOptOutFooter(input.optOutUrl, input.optOutLine);
   const text = `${input.body.replace(/\r?\n/g, CRLF)}${CRLF}${CRLF}--${CRLF}${footer}${CRLF}`;
 
@@ -84,10 +116,29 @@ export function buildRawMessage(input: RawMessageInput): string {
       : []),
     `List-Unsubscribe: <${assertSafeHeader(input.optOutUrl, "List-Unsubscribe")}>`,
     "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=UTF-8",
-    "Content-Transfer-Encoding: base64",
   ];
 
-  const message = `${headers.join(CRLF)}${CRLF}${CRLF}${wrapBase64(text)}`;
-  return utf8ToBase64Url(message);
+  if (!input.attachment) {
+    headers.push("Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64");
+    return utf8ToBase64Url(`${headers.join(CRLF)}${CRLF}${CRLF}${wrapBase64(text)}`);
+  }
+
+  const file = assertAttachment(input.attachment);
+  headers.push(`Content-Type: multipart/mixed; boundary="${boundary}"`);
+  const parts = [
+    `--${boundary}`,
+    "Content-Type: text/plain; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    wrapBase64(text),
+    `--${boundary}`,
+    `Content-Type: application/pdf; name="${file.filename}"`,
+    `Content-Disposition: attachment; filename="${file.filename}"`,
+    "Content-Transfer-Encoding: base64",
+    "",
+    wrap(bytesToBase64(file.data)),
+    `--${boundary}--`,
+    "",
+  ];
+  return utf8ToBase64Url(`${headers.join(CRLF)}${CRLF}${CRLF}${parts.join(CRLF)}`);
 }

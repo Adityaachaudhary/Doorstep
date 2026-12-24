@@ -47,6 +47,10 @@ minutes. It only writes drafts; `send-outreach` sends them after the user approv
 Company leads (T37) need migration 0029, then a redeploy of `run-job-search` (it matches leads in every run) and
 `lookup-contacts` (its claim now includes companies with a recent lead).
 
+The resume attachment (T41) needs migration 0032; then redeploy `send-outreach` (it reads the stored PDF from the
+`documents` bucket and sends multipart/mixed). Until it is redeployed, emails marked to carry the resume are sent
+without it by the old function.
+
 Target companies (T40) need migration 0031; then redeploy `refresh-company-boards`, `refresh-leads` (both bring
 the users' pasted companies up to date after each call) and `run-job-search` (it adds jobs from those companies).
 

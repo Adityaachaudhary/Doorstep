@@ -22,7 +22,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { EmailStatus } from "@/types/domain";
 import { getGmailConnection } from "@/server/services/gmail";
+import { prepareResumeAttachment } from "@/server/services/resume-attachment";
 import { consumeUsage, refundUsage } from "@/server/services/usage";
+import type { WritingRule } from "@/lib/ai/prompts/outreach-draft";
 
 /**
  * Outreach drafts (task T21, appflow.md 10). "Write email" picks the best valid contact, counts one draft
@@ -67,9 +69,11 @@ async function draftInputs(userId: string): Promise<{
   name: string;
   resume: SourceProfile | null;
   linkedin: SourceProfile | null;
+  rules: WritingRule[];
+  attachResume: boolean;
 }> {
   const supabase = await createClient();
-  const [resume, linkedin, profile] = await Promise.all([
+  const [resume, linkedin, profile, rules, settings] = await Promise.all([
     supabase
       .from("resumes")
       .select("parsed_text,structured")
@@ -87,6 +91,8 @@ async function draftInputs(userId: string): Promise<{
       .limit(1)
       .maybeSingle(),
     supabase.from("profiles").select("full_name").eq("id", userId).maybeSingle(),
+    supabase.from("user_writing_rules").select("kind,text").eq("user_id", userId),
+    supabase.from("candidate_profiles").select("attach_resume").eq("user_id", userId).maybeSingle(),
   ]);
   if (resume.error || linkedin.error) {
     logger.error("outreach.inputs_failed", { code: (resume.error ?? linkedin.error)?.code });
@@ -102,7 +108,20 @@ async function draftInputs(userId: string): Promise<{
     name: resumeSource?.profile.contact.name || fullName,
     resume: resumeSource,
     linkedin: toSource(linkedin.data),
+    rules: (rules.data ?? []) as WritingRule[],
+    attachResume: (settings.data as { attach_resume?: boolean } | null)?.attach_resume === true,
   };
+}
+
+/** A new first email follows the resume-attachment setting at the time it is written (T41). */
+async function markAttachment(id: string, attach: boolean): Promise<void> {
+  if (!attach) return;
+  const { error } = await createAdminClient()
+    .from("outreach_messages")
+    .update({ attach_resume: true })
+    .eq("id", id)
+    .eq("status", "draft");
+  if (error) logger.error("outreach.attach_mark_failed", { code: error.code });
 }
 
 /**
@@ -195,6 +214,8 @@ export async function createOutreachDraft(
       linkedin: inputs.linkedin,
       job: { title: job.title, company: job.company_name, description: job.description ?? "" },
       contact: { name: contact.fullName ?? "", title: contact.title ?? "" },
+      rules: inputs.rules,
+      resumeAttached: inputs.attachResume,
     });
   } catch (error) {
     await refundUsage(userId, "drafts_generated");
@@ -220,7 +241,9 @@ export async function createOutreachDraft(
     throw toAppError(error?.message, "outreach.create_failed", error?.code);
   }
   logger.info("outreach.drafted", { flags: draft.flags.items.length });
-  return { id: (data as { id: string }).id };
+  const id = (data as { id: string }).id;
+  await markAttachment(id, inputs.attachResume);
+  return { id };
 }
 
 async function openLeadDraftFor(userId: string, leadId: string): Promise<string | null> {
@@ -374,6 +397,8 @@ export async function createLeadOutreachDraft(
       job: { title: "", company: companyName, description: lead.description ?? "" },
       contact: { name: contact.fullName ?? "", title: contact.title ?? "" },
       lead: { signal: signalLine(lead.signal_summary, lead.signal_date), targetRoles },
+      rules: inputs.rules,
+      resumeAttached: inputs.attachResume,
     });
   } catch (error) {
     await refundBoth();
@@ -399,7 +424,9 @@ export async function createLeadOutreachDraft(
     throw toAppError(error?.message, "outreach.lead_create_failed", error?.code);
   }
   logger.info("outreach.lead_drafted", { flags: draft.flags.items.length });
-  return { id: (data as { id: string }).id };
+  const id = (data as { id: string }).id;
+  await markAttachment(id, inputs.attachResume);
+  return { id };
 }
 
 export interface OutreachListItem {
@@ -505,6 +532,8 @@ export interface OutreachDraftView {
   sentAt: string | null;
   errorCode: string | null;
   flags: ReviewFlags;
+  /** The email carries the user's resume as a PDF (T41). */
+  attachResume: boolean;
   /** id is null for an email to a company lead (T37). */
   job: { id: string | null; title: string; company: string };
   lead: { signal: string; sourceUrl: string } | null;
@@ -521,7 +550,7 @@ export async function getOutreachDraft(userId: string, id: string): Promise<Outr
     .select(
       "id,status,subject,body,scheduled_for,approved_at,sent_at,error_code,ai_flags,job_id,lead_id," +
         "lead:company_leads(signal_summary,signal_date,source_url,company:companies(name))," +
-        "followup_step,parent_message_id,replied_at,bounced_at," +
+        "followup_step,parent_message_id,replied_at,bounced_at,attach_resume,type," +
         "job:jobs(title,company_name),contact:contacts(full_name,title,email,email_status,found_from)",
     )
     .eq("user_id", userId)
@@ -554,6 +583,8 @@ export async function getOutreachDraft(userId: string, id: string): Promise<Outr
     parent_message_id: string | null;
     replied_at: string | null;
     bounced_at: string | null;
+    attach_resume: boolean | null;
+    type: string | null;
     job: JoinedJob<{ title: string; company_name: string }>;
     contact: JoinedJob<{
       full_name: string | null;
@@ -571,6 +602,7 @@ export async function getOutreachDraft(userId: string, id: string): Promise<Outr
     id: row.id,
     status: row.status,
     followupStep: row.followup_step ?? 0,
+    attachResume: row.attach_resume === true && row.type !== "followup",
     parentId: row.parent_message_id,
     repliedAt: row.replied_at,
     bouncedAt: row.bounced_at,
@@ -650,7 +682,31 @@ export async function approveOutreach(userId: string, id: string): Promise<{ sch
       `Sending email is not included in the ${sending.planName} plan. Upgrade in Billing to send approved emails.`,
     );
   }
-  const { data, error } = await createAdminClient().rpc("approve_outreach", {
+  // A first email marked to carry the resume stores its PDF now; send-outreach attaches that file (T41).
+  const admin = createAdminClient();
+  const { data: row } = await admin
+    .from("outreach_messages")
+    .select("type,status,attach_resume")
+    .eq("id", id)
+    .eq("user_id", userId)
+    .maybeSingle();
+  const message = row as { type: string; status: string; attach_resume: boolean } | null;
+  if (message && message.status === "draft" && message.type === "initial" && message.attach_resume) {
+    const file = await prepareResumeAttachment(userId);
+    const stored = await admin.rpc("set_outreach_attachment", {
+      p_user_id: userId,
+      p_id: id,
+      p_path: file.path,
+      p_name: file.name,
+      p_bytes: file.bytes,
+    });
+    if (stored.error || stored.data !== true) {
+      logger.error("outreach.attach_store_failed", { code: stored.error?.code });
+      throw new AppError("INTERNAL", "Your resume could not be attached. Try again in a moment.");
+    }
+  }
+
+  const { data, error } = await admin.rpc("approve_outreach", {
     p_user_id: userId,
     p_message_id: id,
     p_daily_cap: sending.dailyCap,

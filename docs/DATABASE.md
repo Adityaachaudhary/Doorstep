@@ -69,6 +69,7 @@ No `role` column. Everyone is a user.
 | profile_choices | jsonb | answers to resume-versus-LinkedIn conflicts: `{current_title, location, name}`, each `resume` or `linkedin`. Written only by service code; users have no update grant (migration 0012) |
 | daily_send_cap | int | default from `config/constants.ts`, limited by plan |
 | followups_enabled | boolean | V1.1, default true |
+| attach_resume | boolean | default false; new first emails carry the resume as a PDF (migration 0032) |
 | followup_after_days | int | V1.1, default 5 |
 | updated_at | timestamptz | |
 
@@ -213,6 +214,16 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | recent_sends | timestamptz[] | sends by any user in the last 30 days (kept trimmed); counted by a trigger when an email becomes `sent` |
 | last_sent_at, updated_at | timestamptz | |
 
+**user_writing_rules** (T41, migration 0032: the user's own rules for drafts)
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| user_id | uuid FK | |
+| kind | text | `sign_off`, `fact`, `avoid`, `subject_style`, `other` |
+| text | text | one line, 1 to 300 characters |
+| created_at, updated_at | timestamptz | |
+| unique | (user_id, kind) | a new rule of a kind replaces the old one |
+
 **user_target_companies** (T40, migration 0031: companies the user pasted under Outreach)
 | Column | Type | Notes |
 |---|---|---|
@@ -335,6 +346,8 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | type | outreach_type | `initial` or `followup` (T39) |
 | parent_message_id | uuid FK null | the first email of the thread, for follow-ups |
 | followup_step | smallint | 0 for a first email, 1 or 2 for a follow-up; checked together with `type` and `parent_message_id` (migration 0028) |
+| attach_resume | boolean | set by service code when the email is written (from the user's setting); never on follow-ups (migration 0032) |
+| attachment_path, attachment_name, attachment_bytes | text, text, int, null | the PDF stored at approval: a path in the user's own storage folder, a `.pdf` name, at most 2 MB; cleared when the email goes back to draft (migration 0032) |
 | rfc_message_id | text null unique | the Message-ID header Doorstep wrote into the email, so a follow-up can name it in In-Reply-To and References (migration 0028) |
 | due_at | timestamptz null | on a first email: when its next follow-up draft is due; kept by `claim_due_followups` (migration 0028) |
 | subject | text | |
@@ -471,6 +484,7 @@ RLS is enabled on every table. Default deny. There is no admin policy anywhere.
 | lead_matches | own | service role | own (`state` only) | service role |
 | recipient_load | none (service role only) | service role | service role | service role |
 | user_target_companies | own | service role (`add_target_companies`, daily limit) | service role | own |
+| user_writing_rules | own | own | own | own |
 | job_search_runs | own | own, through a function that checks plan limits | service role | none |
 | job_sync_runs, job_sync_state, job_query_cache, contact_lookup_usage, company_boards, company_candidates | none (service role only) | service role | service role | none |
 | direct_applications | own | own (through a function that checks plan limits and creates status `preparing`) | own: edit content while `ready_for_review`, approve, mark applied, cancel (through functions that validate transitions) | own while not `applied` |

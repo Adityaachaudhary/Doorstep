@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { OUTREACH, PREPARATION } from "@/config/constants";
 import type { LLMProvider } from "@/lib/ai/provider";
-import { outreachDraftPrompt } from "@/lib/ai/prompts/outreach-draft";
+import { outreachDraftPrompt, type WritingRule } from "@/lib/ai/prompts/outreach-draft";
 import { promptPurpose } from "@/lib/ai/prompts/shared";
 import type { StructuredProfile } from "@/lib/ai/schemas/profile";
 import { candidateForPrompt } from "@/lib/applications/tailor";
@@ -85,6 +85,10 @@ export interface DraftSource {
   contact: { name: string; title: string };
   /** A company lead (T37): the signal line ("Raised a Series A (12 Dec 2026)") and the user's target roles. */
   lead?: { signal: string; targetRoles: string[] };
+  /** The user's writing rules (T41): followed by the prompt, and true facts for the honesty check. */
+  rules?: WritingRule[];
+  /** The resume goes out attached (T41). */
+  resumeAttached?: boolean;
 }
 
 export interface GeneratedDraft {
@@ -107,6 +111,8 @@ export async function generateDraft(llm: LLMProvider, source: DraftSource): Prom
       job: source.job,
       contact: source.contact,
       lead: source.lead,
+      rules: source.rules,
+      resumeAttached: source.resumeAttached,
     }),
     schema: draftOutputSchema,
     maxTokens: OUTREACH.draftMaxTokens,
@@ -127,6 +133,7 @@ export async function generateDraft(llm: LLMProvider, source: DraftSource): Prom
     source.candidateName,
     source.lead?.signal ?? "",
     ...(source.lead?.targetRoles ?? []),
+    ...(source.rules ?? []).map((r) => r.text),
   ];
   const items = [
     ...flagUnsupported("subject", draft.subject, sources),
