@@ -21,7 +21,7 @@ with `--no-verify-jwt`.
 
 `lookup-contacts` (T15) is built: secrets `CRON_SECRET`, `EMAIL_FINDER_PROVIDER` (`mock` for development: every
 address is on the reserved `.example` domain; `none` or unset turns lookups off and jobs reach Apply directly after
-the pending timeout), `EMAIL_FINDER_API_KEY` once a real provider is chosen; deploy with `--no-verify-jwt`.
+the pending timeout; `hunter` in production with `HUNTER_API_KEY`, T36); deploy with `--no-verify-jwt`.
 
 `prepare-application` (T18) is built: secrets `CRON_SECRET`, `GROQ_API_KEY`, `GROQ_MODEL` (without the Groq
 secrets it returns `disabled` and leaves applications in `preparing`); deploy with `--no-verify-jwt`. It prepares 2
@@ -38,3 +38,8 @@ without it the function returns `disabled` and keeps the window), optional `SENT
 `--no-verify-jwt`. Schedule it every 5 minutes, plus once a day with the body `{"task":"import-yc"}` (see
 `supabase/cron.example.sql`). Needs migration 0025; redeploy `sync-jobs` too, which now reads its company boards
 from the registry and falls back to `src/config/job-boards.ts` when it cannot.
+
+`schedule-followups` (T39) is built: secrets `CRON_SECRET`, optional `GROQ_API_KEY` and `GROQ_MODEL` (without them
+the follow-up is a fixed short note), optional `SENTRY_DSN`; deploy with `--no-verify-jwt` and schedule every 15
+minutes. It only writes drafts; `send-outreach` sends them after the user approves. Needs migration 0028, and
+`send-outreach` must be redeployed with it (the send claim returns thread headers now).

@@ -35,6 +35,10 @@ function message(n: number, over: Partial<ClaimedSend> = {}): ClaimedSend {
     fromName: "Ann Rao",
     refreshTokenEncrypted: "v1.x.y",
     optOutToken: `tok${n}`,
+    isFollowup: false,
+    threadId: null,
+    inReplyTo: null,
+    references: [],
     ...over,
   };
 }

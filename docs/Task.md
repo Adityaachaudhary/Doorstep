@@ -346,8 +346,9 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
 ## Phase 12: Follow-ups, own companies and growth (added 2026-12-24)
 
 ### [ ] T39. Follow-ups, replies and bounces (L)
+- Status: Step 1 done in code 2026-12-24 (D-064; migration 0028 written and checked locally, not yet on the hosted project). Step 2 open.
 - Depends on: T22
-- Step 1 (works with the current `gmail.send` scope):
+- [x] Step 1 (works with the current `gmail.send` scope):
   - Migration 0028 on `outreach_messages`: `rfc_message_id`, `followup_step` (0, 1 or 2), `due_at`, `replied_at`, `bounced_at`; functions `mark_outreach_replied(id)` and `mark_outreach_bounced(id)`. A reply cancels every pending follow-up in that thread. A bounce adds the address to `suppression_list` with reason `bounce`, marks the contact invalid, and queues a lookup for the next contact.
   - Threading: `buildRawMessage` gets an optional Message-ID that Doorstep creates and stores for each first email, plus In-Reply-To and References for follow-ups; `send.ts` passes the stored `gmail_thread_id` so the follow-up lands in the same Gmail thread (`gmail.send` cannot read the sent message back).
   - Schedule: `followupDays: [4, 8]` replaces `followupAfterDays: 5`. A Cron step writes the follow-up draft when it is due.
@@ -355,7 +356,8 @@ The V1 scaffold was generated from these docs. States: **Done** (acceptance met 
   - Prompt `outreach-followup.ts`: at most 60 words, no new claims.
   - UI: "Mark as replied" and "Mark as bounced" on the outreach list and detail, a Replied status, reply count and reply rate on the dashboard; Settings uses `followups_enabled`.
   - Limits: follow-ups count toward the daily cap but not the monthly `outreach_sent` total.
-- Step 2 (later, only once paying users justify Google's yearly security assessment for the restricted `gmail.metadata` scope): read Gmail history, match In-Reply-To against `rfc_message_id`, mailer-daemon messages are bounces, messages from the company's domain are replies.
+  - Built: migration 0028 (`claim_due_followups`, `create_followup_draft`, `mark_outreach_replied`, `mark_outreach_bounced`; `approve_outreach`, `claim_outreach_sends`, `complete_outreach_send`, `fail_outreach_send`, `release_outreach_send` updated), `src/lib/outreach/followup.ts` and `followup-store.ts`, Edge Function `schedule-followups` (every 15 minutes), the prompt, threading in `mime.ts`, `gmail/send.ts` and `outreach/send.ts`. The mark buttons are on the email's page (sent emails only); the list shows the Replied or Bounced badge, "Follow-up N" and a Replied filter. Without the Groq key (D-033) the follow-up is a fixed short note; the model's text is used only when it adds no number or name and stays under 60 words.
+- [ ] Step 2 (later, only once paying users justify Google's yearly security assessment for the restricted `gmail.metadata` scope): read Gmail history, match In-Reply-To against `rfc_message_id`, mailer-daemon messages are bounces, messages from the company's domain are replies.
 
 ### [ ] T40. Your own target companies (M)
 - Depends on: T35 (leads part: T37)

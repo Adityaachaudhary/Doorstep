@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LocalTime } from "@/components/ui/local-time";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { OUTREACH_STATUS_FILTERS, parseOutreachStatus } from "@/lib/outreach/draft";
+import { OUTREACH_STATUS_FILTERS, parseOutreachFilter } from "@/lib/outreach/draft";
 import { cn } from "@/lib/utils";
 import { requireUser } from "@/server/services/auth";
 import { listOutreach, type OutreachListItem } from "@/server/services/outreach";
@@ -34,7 +34,7 @@ function When({ item }: { item: OutreachListItem }) {
 
 export default async function OutreachPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   await requireUser();
-  const status = parseOutreachStatus((await searchParams).status);
+  const status = parseOutreachFilter((await searchParams).status);
   const { items, counts } = await listOutreach(status);
   const filters = [
     { key: null, label: "All", count: counts.all },
@@ -43,6 +43,7 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
       label: STATUS_BADGES[s]?.label ?? s,
       count: counts[s],
     })),
+    { key: "replied", label: "Replied", count: counts.replied },
   ];
 
   return (
@@ -114,12 +115,18 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
                     {item.subject}
                   </Link>
                   <span className="block text-caption text-fg-muted">
-                    {[item.jobTitle, item.company].filter(Boolean).join(", ")}
+                    {[
+                      item.followupStep > 0 ? `Follow-up ${item.followupStep}` : null,
+                      item.jobTitle,
+                      item.company,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
                   </span>
                 </TD>
                 <TD>{item.contactName || "Hiring contact"}</TD>
                 <TD>
-                  <StatusBadge status={item.status} />
+                  <StatusBadge status={item.replied ? "replied" : item.bounced ? "bounced" : item.status} />
                 </TD>
                 <TD className="text-fg-muted">
                   <When item={item} />

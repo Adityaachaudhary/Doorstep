@@ -42,6 +42,8 @@ export const STATUS_BADGES: Record<string, { label: string; tone: Tone }> = {
   sent: { label: "Sent", tone: "success" },
   failed: { label: "Failed", tone: "danger" },
   cancelled: { label: "Cancelled", tone: "neutral" },
+  replied: { label: "Replied", tone: "success" },
+  bounced: { label: "Bounced", tone: "danger" },
   preparing: { label: "Preparing", tone: "info" },
   ready_for_review: { label: "Ready for review", tone: "accent" },
   applied: { label: "Applied", tone: "success" },

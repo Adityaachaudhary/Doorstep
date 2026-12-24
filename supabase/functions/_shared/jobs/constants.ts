@@ -25,7 +25,13 @@ export const OUTREACH = {
   sendStuckMinutes: 15,
   /** After a temporary failure before sending (Google unreachable, rate limit), try again after this long. */
   sendRetryMinutes: 10,
-  followupAfterDays: 5, // V1.1
+  /** Follow-up drafts are due this many days after the first email (T39); at most two follow-ups. */
+  followupDays: [4, 8],
+  /** Due follow-ups one `schedule-followups` call writes. */
+  followupsPerCall: 10,
+  /** A follow-up body is at most this many words. */
+  followupMaxWords: 60,
+  followupMaxTokens: 300,
 } as const;
 
 export const OPTOUT = {

@@ -17,13 +17,16 @@ function query(table: string) {
     filters: [] as string[],
     eq: {} as Row,
     isNull: [] as string[],
+    notNull: [] as string[],
     limit: Infinity,
     update: null as Row | null,
   };
   const rows = () =>
     (tables[table] ?? []).filter(
       (r) =>
-        Object.entries(state.eq).every(([k, v]) => r[k] === v) && state.isNull.every((k) => r[k] == null),
+        Object.entries(state.eq).every(([k, v]) => r[k] === v) &&
+        state.isNull.every((k) => r[k] == null) &&
+        state.notNull.every((k) => r[k] != null),
     );
   const builder = {
     select(_cols: string, opts?: { head?: boolean }) {
@@ -46,6 +49,11 @@ function query(table: string) {
     is(k: string, v: unknown) {
       if (v === null) state.isNull.push(k);
       state.filters.push(`${k} is null`);
+      return builder;
+    },
+    not(k: string, op: string, v: unknown) {
+      if (op === "is" && v === null) state.notNull.push(k);
+      state.filters.push(`${k} not null`);
       return builder;
     },
     order() {
@@ -108,8 +116,9 @@ describe("dashboard counts", () => {
     tables.outreach_messages = [
       ...Array.from({ length: 1200 }, (_, i) => outreachRow(`d${i}`, "draft")),
       outreachRow("a1", "approved"),
-      outreachRow("s1", "sent"),
-      outreachRow("s2", "sent"),
+      outreachRow("s1", "sent", { type: "initial", replied_at: t(4) }),
+      outreachRow("s2", "sent", { type: "initial" }),
+      outreachRow("f1", "sent", { type: "followup", replied_at: t(4) }),
       outreachRow("c1", "cancelled"),
     ];
     tables.direct_applications = [
@@ -126,14 +135,24 @@ describe("dashboard counts", () => {
     tables.job_matches = [{ job_id: "j1", state: "new" }];
 
     const data = await getDashboardData("u1");
-    expect(data.outreachCounts).toEqual({ draft: 1200, approved: 1, sent: 2, failed: 0 });
-    expect(data.outreachTotal).toBe(1204);
+    expect(data.outreachCounts).toEqual({ draft: 1200, approved: 1, sent: 3, failed: 0 });
+    expect(data.outreachTotal).toBe(1205);
+    // Reply rate counts first emails only (T39): 1 of 2.
+    expect(data.replies).toEqual({ sent: 2, replied: 1 });
     expect(data.applicationCounts).toEqual({ preparing: 0, ready_for_review: 0, approved: 0, applied: 1 });
     expect(data.applicationTotal).toBe(1);
     // Every figure is a head (count) request with its status filter.
     const counts = queries.filter((q) => q.head && q.table === "outreach_messages");
     expect(counts.map((q) => q.filters[0] ?? "all").sort()).toEqual(
-      ["all", "status=approved", "status=draft", "status=failed", "status=sent"].sort(),
+      [
+        "all",
+        "status=approved",
+        "status=draft",
+        "status=failed",
+        "status=sent",
+        "type=initial",
+        "type=initial",
+      ].sort(),
     );
     expect(data.recentOutreach.length).toBeLessThanOrEqual(5);
   });
@@ -233,7 +252,7 @@ describe("activity feed", () => {
     expect(appLabels).toContain("Application could not be prepared");
   });
 
-  it("never reports replies, delivery or proof", () => {
+  it("never reports delivery, opens or proof, and replies only when the user marked one", () => {
     const text = JSON.stringify(
       buildActivity(
         [outreach({ status: "sent", approved_at: t(1), sent_at: t(2) })],
@@ -242,6 +261,11 @@ describe("activity feed", () => {
       ),
     ).toLowerCase();
     for (const word of ["repl", "deliver", "opened", "proof"]) expect(text).not.toContain(word);
+    const marked = JSON.stringify(
+      buildActivity([outreach({ status: "sent", sent_at: t(2), replied_at: t(3) })], [], 10),
+    ).toLowerCase();
+    expect(marked).toContain("you marked a reply");
+    for (const word of ["deliver", "opened", "proof"]) expect(marked).not.toContain(word);
   });
 
   it("keeps only the newest events", () => {

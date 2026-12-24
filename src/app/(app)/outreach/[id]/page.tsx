@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DraftEditor } from "@/components/features/outreach/draft-editor";
 import { RetrySendButton } from "@/components/features/outreach/retry-send-button";
+import { ThreadMarks } from "@/components/features/outreach/thread-marks";
 import { LocalTime } from "@/components/ui/local-time";
 import { Panel } from "@/components/ui/panel";
 import { canRetrySend, sendFailureMessage } from "@/lib/outreach/send";
@@ -28,6 +29,15 @@ export default async function OutreachDraftPage({ params }: { params: Promise<{ 
       <div className="mt-3 mb-6">
         <h1 className="text-h1">{draft.subject}</h1>
         <p className="mt-1 text-body-sm text-fg-muted">
+          {draft.followupStep > 0 && draft.parentId ? (
+            <>
+              Follow-up {draft.followupStep} to{" "}
+              <Link href={`/outreach/${draft.parentId}`} className="underline underline-offset-4">
+                your first email
+              </Link>
+              ,{" "}
+            </>
+          ) : null}
           For{" "}
           <Link href={`/jobs/${draft.job.id}`} className="underline underline-offset-4">
             {[draft.job.title, draft.job.company].filter(Boolean).join(", ")}
@@ -40,6 +50,24 @@ export default async function OutreachDraftPage({ params }: { params: Promise<{ 
           <p className="font-semibold">
             Sent <LocalTime value={draft.sentAt} />
           </p>
+          {draft.repliedAt ? (
+            <p className="mt-1 text-body-sm text-fg-muted">
+              You marked a reply <LocalTime value={draft.repliedAt} />. No follow-ups go to this person.
+            </p>
+          ) : draft.bouncedAt ? (
+            <p className="mt-1 text-body-sm text-fg-muted">
+              You marked this email as bounced <LocalTime value={draft.bouncedAt} />. Doorstep will not email
+              this address again.
+            </p>
+          ) : (
+            <>
+              <p className="mt-1 text-body-sm text-fg-muted">
+                Doorstep cannot read your inbox. If they replied, or Gmail says the email bounced, mark it
+                here so no follow-up is written.
+              </p>
+              <ThreadMarks id={draft.id} />
+            </>
+          )}
         </Panel>
       ) : null}
       {draft.status === "sending" ? (
@@ -65,7 +93,11 @@ export default async function OutreachDraftPage({ params }: { params: Promise<{ 
           <p className="font-semibold">
             {draft.errorCode === "recipient_opted_out"
               ? "The recipient asked not to be contacted through Doorstep. This email will not be sent."
-              : "You skipped this email. It will not be sent."}
+              : draft.errorCode === "thread_replied"
+                ? "You marked a reply in this thread, so this follow-up will not be sent."
+                : draft.errorCode === "recipient_bounced" || draft.errorCode === "thread_closed"
+                  ? "This thread is closed, so this follow-up will not be sent."
+                  : "You skipped this email. It will not be sent."}
           </p>
         </Panel>
       ) : null}

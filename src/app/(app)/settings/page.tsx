@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { format } from "date-fns";
 import { Notice } from "@/components/features/notice";
 import { DeleteAccountButton, NameForm, PasswordForm } from "@/components/features/settings/account-forms";
+import { FollowupsToggle } from "@/components/features/settings/followups-toggle";
 import { GmailDisconnectButton } from "@/components/features/settings/gmail-disconnect";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
@@ -13,16 +14,18 @@ import { cn } from "@/lib/utils";
 import { getAccountInfo } from "@/server/services/account";
 import { requireUser } from "@/server/services/auth";
 import { getGmailConnection } from "@/server/services/gmail";
+import { getFollowupsEnabled } from "@/server/services/outreach";
 
 export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ gmail?: string }> }) {
   const user = await requireUser();
   const result = parseGmailResult((await searchParams).gmail);
-  const [gmail, gmailReady, account] = await Promise.all([
+  const [gmail, gmailReady, account, followupsEnabled] = await Promise.all([
     getGmailConnection(user.id),
     isGmailConfigured(),
     getAccountInfo(),
+    getFollowupsEnabled(user.id),
   ]);
   return (
     <>
@@ -112,6 +115,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               </>
             )}
           </div>
+        </Panel>
+        <Panel>
+          <PanelHeader title="Follow-ups" />
+          <FollowupsToggle enabled={followupsEnabled} />
         </Panel>
         <Panel>
           <PanelHeader title="Your data" />

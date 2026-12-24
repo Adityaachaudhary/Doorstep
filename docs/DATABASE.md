@@ -283,8 +283,11 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | user_id | uuid FK | |
 | job_id | uuid FK | |
 | contact_id | uuid FK | |
-| type | outreach_type | `initial` in V1 |
-| parent_message_id | uuid FK null | for follow-ups (V1.1) |
+| type | outreach_type | `initial` or `followup` (T39) |
+| parent_message_id | uuid FK null | the first email of the thread, for follow-ups |
+| followup_step | smallint | 0 for a first email, 1 or 2 for a follow-up; checked together with `type` and `parent_message_id` (migration 0028) |
+| rfc_message_id | text null unique | the Message-ID header Doorstep wrote into the email, so a follow-up can name it in In-Reply-To and References (migration 0028) |
+| due_at | timestamptz null | on a first email: when its next follow-up draft is due; kept by `claim_due_followups` (migration 0028) |
 | subject | text | |
 | body | text | user-edited final text (without footer) |
 | status | outreach_status | |
@@ -294,7 +297,8 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 | gmail_message_id | text null | |
 | gmail_thread_id | text null | |
 | idempotency_key | text unique | prevents double sends |
-| replied_at | timestamptz null | V1.1 manual marking; V2 automatic |
+| replied_at | timestamptz null | set when the user marks a reply (T39 step 1, `mark_outreach_replied`); automatic later (step 2) |
+| bounced_at | timestamptz null | set when the user marks a bounce (`mark_outreach_bounced`, migration 0028) |
 | error_code | text null | |
 | error_detail | text null | no PII |
 | ai_flags | jsonb null | honesty notes on the AI draft `{version: 1, items: [{section: subject or body, kind, value}]}`; shown in the editor, not blocking (migration 0020) |
@@ -396,7 +400,7 @@ Unique: (`source`, `source_job_id`). All jobs come from ingestion. There is no t
 - `job_search_runs`: (`status`, `started_at`); (`user_id`, `started_at desc`); partial unique on (`user_id`) where `status` in (`queued`, `running`): one active run per user (migration 0015).
 - `companies`: unique `domain`; (`contact_lookup_status`).
 - `contacts`: unique (`company_id`, `email`); btree on `email`.
-- `outreach_messages`: (`user_id`, `status`, `scheduled_for`); (`contact_id`); unique `idempotency_key`; unique (`user_id`, `job_id`) where `status <> 'cancelled'` and `type = 'initial'` (one open email per job, migration 0020).
+- `outreach_messages`: (`user_id`, `status`, `scheduled_for`); (`contact_id`); unique `idempotency_key`; unique (`user_id`, `job_id`) where `status <> 'cancelled'` and `type = 'initial'` (one open email per job, migration 0020); unique `rfc_message_id` where not null; unique (`parent_message_id`, `followup_step`) where `type = 'followup'` (one follow-up per step); (`due_at`) where not null (migration 0028).
 - `direct_applications`: (`user_id`, `status`); unique (`user_id`, `job_id`).
 - `resumes`: partial unique on (`user_id`) where `is_primary`.
 - `linkedin_imports`: partial unique on (`user_id`) where `is_active`.

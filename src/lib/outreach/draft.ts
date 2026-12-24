@@ -32,6 +32,11 @@ export function parseOutreachStatus(value: unknown): OutreachStatus | null {
     : null;
 }
 
+/** The list filter: a status, or "replied" for first emails the user marked as replied (T39). */
+export function parseOutreachFilter(value: unknown): OutreachStatus | "replied" | null {
+  return value === "replied" ? "replied" : parseOutreachStatus(value);
+}
+
 export const MAX_SUBJECT_CHARS = 150;
 export const MAX_BODY_CHARS = 5000;
 
@@ -170,4 +175,8 @@ export const OUTREACH_ERRORS: Record<string, [AppError["code"], string]> = {
   no_slot: ["CONFLICT", "No sending slot is free in the next weeks. Try again later."],
   invalid_transition: ["CONFLICT", "This email changed in the meantime. Reload the page."],
   not_found: ["NOT_FOUND", "This email was not found."],
+  thread_closed: [
+    "CONFLICT",
+    "This thread is closed: you marked a reply or a bounce, so no follow-up is sent.",
+  ],
 };

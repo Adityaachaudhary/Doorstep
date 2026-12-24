@@ -24,6 +24,8 @@ export interface OutgoingMail {
   refreshTokenEncrypted: string;
   /** base64url RFC 2822 message from buildRawMessage. */
   raw: string;
+  /** Gmail thread of the first email, so a follow-up lands in the same thread in the sender's Gmail (T39). */
+  threadId?: string | null;
 }
 
 /** The seam tests replace with a mock. Implementations must not throw. */
@@ -107,7 +109,9 @@ export function createGmailSender(config: GmailSenderConfig): MailSender {
         response = await fetchImpl(SEND_URL, {
           method: "POST",
           headers: { Authorization: `Bearer ${access.token}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ raw: mail.raw }),
+          body: JSON.stringify(
+            mail.threadId ? { raw: mail.raw, threadId: mail.threadId } : { raw: mail.raw },
+          ),
           signal: AbortSignal.timeout(20_000),
         });
       } catch {

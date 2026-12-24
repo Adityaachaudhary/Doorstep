@@ -44,6 +44,7 @@ async function openDraftFor(userId: string, jobId: string): Promise<string | nul
     .select("id")
     .eq("user_id", userId)
     .eq("job_id", jobId)
+    .eq("type", "initial")
     .neq("status", "cancelled")
     .limit(1)
     .maybeSingle();
@@ -222,6 +223,10 @@ export async function createOutreachDraft(
 export interface OutreachListItem {
   id: string;
   status: OutreachStatus;
+  /** 0 for a first email, 1 or 2 for a follow-up (T39). */
+  followupStep: number;
+  replied: boolean;
+  bounced: boolean;
   subject: string;
   updatedAt: string;
   scheduledFor: string | null;
@@ -231,48 +236,65 @@ export interface OutreachListItem {
   contactName: string;
 }
 
+export type OutreachCounts = Record<OutreachStatus, number> & { all: number; replied: number };
+
+/** `filter` is a status, "replied" (first emails the user marked as replied, T39) or null for all. */
 export async function listOutreach(
-  status: OutreachStatus | null,
-): Promise<{ items: OutreachListItem[]; counts: Record<OutreachStatus, number> & { all: number } }> {
+  filter: OutreachStatus | "replied" | null,
+): Promise<{ items: OutreachListItem[]; counts: OutreachCounts }> {
   const supabase = await createClient();
   let query = supabase
     .from("outreach_messages")
     .select(
-      "id,status,subject,updated_at,scheduled_for,sent_at,job:jobs(title,company_name),contact:contacts(full_name)",
+      "id,status,subject,updated_at,scheduled_for,sent_at,followup_step,replied_at,bounced_at," +
+        "job:jobs(title,company_name),contact:contacts(full_name)",
     )
     .order("updated_at", { ascending: false })
     .limit(200);
-  if (status) query = query.eq("status", status);
+  if (filter === "replied") query = query.eq("type", "initial").not("replied_at", "is", null);
+  else if (filter) query = query.eq("status", filter);
   const [list, statuses] = await Promise.all([
     query,
-    supabase.from("outreach_messages").select("status").limit(2000),
+    supabase.from("outreach_messages").select("status,type,replied_at").limit(2000),
   ]);
   if (list.error || statuses.error) {
     logger.error("outreach.list_failed", { code: (list.error ?? statuses.error)?.code });
     throw new AppError("INTERNAL", "Your emails could not be loaded. Try again in a moment.");
   }
-  const counts = Object.fromEntries([["all", 0], ...OUTREACH_STATUS_FILTERS.map((s) => [s, 0])]) as Record<
-    OutreachStatus,
-    number
-  > & { all: number };
-  for (const row of (statuses.data ?? []) as Array<{ status: OutreachStatus }>) {
+  const counts = Object.fromEntries([
+    ["all", 0],
+    ["replied", 0],
+    ...OUTREACH_STATUS_FILTERS.map((s) => [s, 0]),
+  ]) as OutreachCounts;
+  for (const row of (statuses.data ?? []) as Array<{
+    status: OutreachStatus;
+    type: string;
+    replied_at: string | null;
+  }>) {
     counts.all++;
     if (row.status in counts) counts[row.status]++;
+    if (row.type === "initial" && row.replied_at) counts.replied++;
   }
   const items = (
-    (list.data ?? []) as Array<{
+    (list.data ?? []) as unknown as Array<{
       id: string;
       status: OutreachStatus;
       subject: string;
       updated_at: string;
       scheduled_for: string | null;
       sent_at: string | null;
+      followup_step: number | null;
+      replied_at: string | null;
+      bounced_at: string | null;
       job: JoinedJob<{ title: string; company_name: string }>;
       contact: JoinedJob<{ full_name: string | null }>;
     }>
   ).map((r) => ({
     id: r.id,
     status: r.status,
+    followupStep: r.followup_step ?? 0,
+    replied: Boolean(r.replied_at),
+    bounced: Boolean(r.bounced_at),
     subject: r.subject,
     updatedAt: r.updated_at,
     scheduledFor: r.scheduled_for,
@@ -287,6 +309,11 @@ export async function listOutreach(
 export interface OutreachDraftView {
   id: string;
   status: OutreachStatus;
+  followupStep: number;
+  /** The first email of the thread when this is a follow-up. */
+  parentId: string | null;
+  repliedAt: string | null;
+  bouncedAt: string | null;
   subject: string;
   body: string;
   scheduledFor: string | null;
@@ -307,6 +334,7 @@ export async function getOutreachDraft(userId: string, id: string): Promise<Outr
     .from("outreach_messages")
     .select(
       "id,status,subject,body,scheduled_for,approved_at,sent_at,error_code,ai_flags,job_id," +
+        "followup_step,parent_message_id,replied_at,bounced_at," +
         "job:jobs(title,company_name),contact:contacts(full_name,title,email,email_status,found_from)",
     )
     .eq("user_id", userId)
@@ -328,6 +356,10 @@ export async function getOutreachDraft(userId: string, id: string): Promise<Outr
     error_code: string | null;
     ai_flags: unknown;
     job_id: string;
+    followup_step: number | null;
+    parent_message_id: string | null;
+    replied_at: string | null;
+    bounced_at: string | null;
     job: JoinedJob<{ title: string; company_name: string }>;
     contact: JoinedJob<{
       full_name: string | null;
@@ -343,6 +375,10 @@ export async function getOutreachDraft(userId: string, id: string): Promise<Outr
   return {
     id: row.id,
     status: row.status,
+    followupStep: row.followup_step ?? 0,
+    parentId: row.parent_message_id,
+    repliedAt: row.replied_at,
+    bouncedAt: row.bounced_at,
     subject: row.subject,
     body: row.body,
     scheduledFor: row.scheduled_for,
@@ -441,3 +477,50 @@ export const skipOutreach = (userId: string, id: string) => transition("skip_out
 
 /** The user retries a failed email: it goes back to draft and must be approved again (never automatic). */
 export const retryOutreach = (userId: string, id: string) => transition("retry_outreach", userId, id);
+
+/**
+ * The user marks that the recipient replied (T39). Doorstep cannot read the inbox (gmail.send only), so this
+ * is the user's own record. Any follow-up not yet sent in the thread is cancelled.
+ */
+export async function markOutreachReplied(userId: string, id: string): Promise<void> {
+  const { error } = await createAdminClient().rpc("mark_outreach_replied", { p_user_id: userId, p_id: id });
+  if (error) throw toAppError(error.message, "outreach.mark_replied_failed", error.code);
+  logger.info("outreach.marked_replied");
+}
+
+/**
+ * The user marks that the email bounced (T39): the address goes on the suppression list, the contact is
+ * marked invalid, follow-ups are cancelled and the company is looked up again when no valid contact is left.
+ */
+export async function markOutreachBounced(userId: string, id: string): Promise<void> {
+  const { error } = await createAdminClient().rpc("mark_outreach_bounced", { p_user_id: userId, p_id: id });
+  if (error) throw toAppError(error.message, "outreach.mark_bounced_failed", error.code);
+  logger.info("outreach.marked_bounced");
+}
+
+/** Whether Doorstep writes follow-up drafts for this user (Settings, T39). On unless they turned it off. */
+export async function getFollowupsEnabled(userId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("candidate_profiles")
+    .select("followups_enabled")
+    .eq("user_id", userId)
+    .maybeSingle();
+  return (data as { followups_enabled?: boolean } | null)?.followups_enabled ?? true;
+}
+
+export async function setFollowupsEnabled(userId: string, enabled: boolean): Promise<void> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("candidate_profiles")
+    .update({ followups_enabled: enabled })
+    .eq("user_id", userId)
+    .select("user_id");
+  if (error) {
+    logger.error("outreach.followups_setting_failed", { code: error.code });
+    throw new AppError("INTERNAL", "Your setting could not be saved. Try again in a moment.");
+  }
+  if (!data || data.length === 0) {
+    throw new AppError("CONFLICT", "Finish setting up your profile first, then change this setting.");
+  }
+}

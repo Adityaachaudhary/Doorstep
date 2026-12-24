@@ -1,7 +1,8 @@
 /**
  * Recent activity for the dashboard (task T24, Architecture 5.8). Built from the timestamps already on
- * outreach_messages and direct_applications, so no extra table is needed. Only what V1 knows: no replies,
- * delivery status or proof of application (appflow.md 11).
+ * outreach_messages and direct_applications, so no extra table is needed. Only what Doorstep knows: a reply
+ * or bounce only when the user marked it (T39; Doorstep cannot read the inbox), no delivery status and no
+ * proof of application (appflow.md 11).
  */
 
 export interface OutreachActivityRow {
@@ -12,6 +13,10 @@ export interface OutreachActivityRow {
   approved_at: string | null;
   sent_at: string | null;
   error_code: string | null;
+  /** T39: absent on rows read before migration 0028. */
+  type?: "initial" | "followup";
+  replied_at?: string | null;
+  bounced_at?: string | null;
   title: string;
   company: string;
 }
@@ -61,10 +66,13 @@ function event(
 }
 
 export function outreachEvents(row: OutreachActivityRow): ActivityEvent[] {
+  const noun = row.type === "followup" ? "Follow-up" : "Email";
   const events = [
-    event("outreach", row, "draft", row.created_at, "Email drafted"),
-    event("outreach", row, "approved", row.approved_at, "Email approved and scheduled"),
-    event("outreach", row, "sent", row.sent_at, "Email sent", "success"),
+    event("outreach", row, "draft", row.created_at, `${noun} drafted`),
+    event("outreach", row, "approved", row.approved_at, `${noun} approved and scheduled`),
+    event("outreach", row, "sent", row.sent_at, `${noun} sent`, "success"),
+    event("outreach", row, "replied", row.replied_at ?? null, "You marked a reply", "success"),
+    event("outreach", row, "bounced", row.bounced_at ?? null, "You marked a bounce", "danger"),
   ];
   if (row.status === "failed") {
     events.push(
@@ -73,23 +81,21 @@ export function outreachEvents(row: OutreachActivityRow): ActivityEvent[] {
         row,
         "failed",
         row.updated_at,
-        row.error_code === "send_unknown" ? "Email may not have been sent" : "Email not sent",
+        row.error_code === "send_unknown" ? `${noun} may not have been sent` : `${noun} not sent`,
         "danger",
       ),
     );
   }
   if (row.status === "cancelled") {
-    events.push(
-      event(
-        "outreach",
-        row,
-        "cancelled",
-        row.updated_at,
-        row.error_code === "recipient_opted_out"
-          ? "Email cancelled, the recipient opted out"
-          : "Email skipped",
-      ),
-    );
+    const label =
+      row.error_code === "recipient_opted_out"
+        ? `${noun} cancelled, the recipient opted out`
+        : row.error_code === "thread_replied"
+          ? `${noun} cancelled, they replied`
+          : row.error_code === "recipient_bounced" || row.error_code === "thread_closed"
+            ? `${noun} cancelled, the thread is closed`
+            : `${noun} skipped`;
+    events.push(event("outreach", row, "cancelled", row.updated_at, label));
   }
   return events.filter((e): e is ActivityEvent => e !== null);
 }

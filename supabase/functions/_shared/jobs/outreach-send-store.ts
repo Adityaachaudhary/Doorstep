@@ -3,7 +3,7 @@ import { SyncStoreError, type RpcClient } from "./sync-store.ts";
 import type { ClaimedSend, SendStore } from "./outreach-send.ts";
 
 /**
- * SendStore backed by the database functions of migration 0021 (task T22), called with the service role
+ * SendStore backed by the database functions of migrations 0021 and 0028 (tasks T22, T39), called with the service role
  * key. Errors carry the Postgres code only; messages can quote email text.
  */
 
@@ -24,6 +24,10 @@ interface ClaimRow {
   out_from_name: string | null;
   out_refresh_token_encrypted: string;
   out_optout_token: string;
+  out_is_followup: boolean | null;
+  out_thread_id: string | null;
+  out_in_reply_to: string | null;
+  out_references: string[] | null;
 }
 
 export function createSupabaseSendStore(client: RpcClient): SendStore {
@@ -48,6 +52,10 @@ export function createSupabaseSendStore(client: RpcClient): SendStore {
         fromName: r.out_from_name ?? "",
         refreshTokenEncrypted: r.out_refresh_token_encrypted,
         optOutToken: r.out_optout_token,
+        isFollowup: r.out_is_followup === true,
+        threadId: r.out_thread_id ?? null,
+        inReplyTo: r.out_in_reply_to ?? null,
+        references: (r.out_references ?? []).filter((x): x is string => typeof x === "string"),
       }));
     },
     async complete(id, key, ids) {
@@ -56,6 +64,7 @@ export function createSupabaseSendStore(client: RpcClient): SendStore {
         p_key: key,
         p_gmail_message_id: ids.messageId,
         p_gmail_thread_id: ids.threadId,
+        p_rfc_message_id: ids.rfcMessageId,
       });
     },
     async fail(id, key, code, unknown) {

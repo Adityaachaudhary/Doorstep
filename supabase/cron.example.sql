@@ -36,5 +36,7 @@ select cron.schedule('import-yc-companies', '17 3 * * *', $$
                                   'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret')),
     body := '{"task":"import-yc"}'::jsonb)
 $$);
+-- schedule-followups (T39) writes due follow-ups as drafts for the user to approve; it never sends.
+select cron.schedule('schedule-followups',  '*/15 * * * *', $$select public.invoke_edge_function('schedule-followups')$$);
 -- ops-alerts (T32) posts failed background work to ALERT_WEBHOOK_URL.
 select cron.schedule('ops-alerts',          '*/15 * * * *', $$select public.invoke_edge_function('ops-alerts')$$);

@@ -23,6 +23,11 @@ export interface ClaimedSend {
   fromName: string;
   refreshTokenEncrypted: string;
   optOutToken: string;
+  /** Follow-up threading (T39): empty for a first email. */
+  isFollowup: boolean;
+  threadId: string | null;
+  inReplyTo: string | null;
+  references: string[];
 }
 
 export interface ClaimOptions {
@@ -49,7 +54,7 @@ export interface SendStore {
   complete(
     id: string,
     key: string,
-    ids: { messageId: string | null; threadId: string | null },
+    ids: { messageId: string | null; threadId: string | null; rfcMessageId: string },
   ): Promise<void>;
   /** `unknown`: the email may have been sent (no refund, the user is told to check Gmail). */
   fail(id: string, key: string, code: SendFailure, unknown: boolean): Promise<void>;
@@ -89,14 +94,31 @@ export function optOutUrl(appUrl: string, token: string): string {
   return `${appUrl.replace(/\/+$/, "")}/optout/${encodeURIComponent(token)}`;
 }
 
+/**
+ * A new Message-ID for one email (T39): a random id on the app's host name. Doorstep writes it itself
+ * because the gmail.send scope cannot read the sent message back to learn the one Gmail would add.
+ */
+export function newMessageId(appUrl: string, random: () => string = () => crypto.randomUUID()): string {
+  let host = "doorstep.invalid";
+  try {
+    host = new URL(appUrl).hostname || host;
+  } catch {
+    // keep the fallback host
+  }
+  return `<${random().replace(/[^A-Za-z0-9-]/g, "")}.doorstep@${host.replace(/[^A-Za-z0-9.-]/g, "")}>`;
+}
+
 /** The email exactly as it is sent: the user's approved text plus the fixed opt-out footer. */
-export function buildOutgoingRaw(message: ClaimedSend, appUrl: string): string {
+export function buildOutgoingRaw(message: ClaimedSend, appUrl: string, messageId?: string): string {
   return buildRawMessage({
     from: formatAddress(message.fromName, message.fromEmail),
     to: message.to,
     subject: message.subject,
     body: message.body,
     optOutUrl: optOutUrl(appUrl, message.optOutToken),
+    messageId,
+    inReplyTo: message.isFollowup ? (message.inReplyTo ?? undefined) : undefined,
+    references: message.isFollowup ? message.references : undefined,
   });
 }
 
@@ -134,8 +156,9 @@ export async function runSends(input: {
     };
 
     let raw: string;
+    const rfcMessageId = newMessageId(input.appUrl);
     try {
-      raw = buildOutgoingRaw(message, input.appUrl);
+      raw = buildOutgoingRaw(message, input.appUrl, rfcMessageId);
     } catch {
       await record("failed", "invalid_message", () =>
         input.store.fail(message.id, message.idempotencyKey, "invalid_message", false),
@@ -144,7 +167,11 @@ export async function runSends(input: {
     }
 
     const outcome = await input.sender
-      .send({ refreshTokenEncrypted: message.refreshTokenEncrypted, raw })
+      .send({
+        refreshTokenEncrypted: message.refreshTokenEncrypted,
+        raw,
+        threadId: message.isFollowup ? message.threadId : null,
+      })
       .catch(() => ({ status: "unknown" }) as const);
 
     if (outcome.status === "sent") {
@@ -152,6 +179,7 @@ export async function runSends(input: {
         input.store.complete(message.id, message.idempotencyKey, {
           messageId: outcome.messageId,
           threadId: outcome.threadId,
+          rfcMessageId,
         }),
       );
     } else if (outcome.status === "unknown") {
@@ -188,6 +216,9 @@ export const SEND_FAILURE_MESSAGES: Record<string, string> = {
   invalid_message: "This email could not be prepared for sending. Nothing was sent. Edit it and try again.",
   google_unavailable: "Google could not be reached. Nothing was sent. Try again.",
   internal: "Something went wrong before sending. Nothing was sent. Try again.",
+  thread_closed: "This follow-up was not sent because the thread was marked as replied or bounced.",
+  thread_replied: "This follow-up was cancelled because you marked the thread as replied.",
+  recipient_bounced: "This follow-up was cancelled because an earlier email to this address bounced.",
 };
 
 export function sendFailureMessage(code: string | null): string {

@@ -847,8 +847,11 @@ def main():
 
     # --- T22: sending engine (0021)
     as_role("postgres")
-    check("migration 0021 can be run a second time",
-          not expect_error(open(os.path.join(ROOT, "supabase", "migrations", "0021_outreach_sending.sql")).read()))
+    # 0028 changed claim_outreach_sends' return columns, so 0021 is re-run on its own version, then 0028 again.
+    check("migration 0021 can be run a second time (then 0028)",
+          not expect_error("drop function if exists public.claim_outreach_sends(int, jsonb, int, int, int, int);"
+                           + open(os.path.join(ROOT, "supabase", "migrations", "0021_outreach_sending.sql")).read()
+                           + open(os.path.join(ROOT, "supabase", "migrations", "0028_outreach_followups.sql")).read()))
     check("the unchecked claim_due_outreach is gone",
           expect_error("select public.claim_due_outreach(1)"))
     # Earlier sections leave approved and sending rows behind; take them out of this section's way.
@@ -1622,6 +1625,169 @@ def main():
     check("a paused board that answers with jobs is active again", cur.fetchone()[0] == "active")
     cur.execute("select failures from public.company_boards where id = %s", (bid,))
     check("failures reset after a good check", cur.fetchone()[0] == 0)
+    as_role("postgres")
+
+    # --- T39: follow-ups, replies and bounces (migration 0028)
+    as_role("postgres")
+    check("migration 0028 can be run a second time",
+          not expect_error(open(os.path.join(ROOT, "supabase", "migrations", "0028_outreach_followups.sql")).read()))
+    cur.execute("update public.outreach_messages set status='cancelled' where status in ('approved','sending')")
+    fu, fu_other = str(uuid.uuid4()), str(uuid.uuid4())
+    cur.execute("insert into auth.users (id, email, raw_user_meta_data) values (%s,'fu@x.test','{\"full_name\":\"Fay Up\"}'), (%s,'fo@x.test','{}')", (fu, fu_other))
+    cur.execute("update public.profiles set plan='pro', full_name='Fay Up' where id=%s", (fu,))
+    cur.execute("insert into public.gmail_connections (user_id, google_email, refresh_token_encrypted) values (%s,'fay@gmail.test','v1.enc.tok')", (fu,))
+    fu_co = add_company("Follow Co", "followco.test")
+    fu_n = [0]
+
+    def fu_contact(email):
+        cur.execute("insert into public.contacts (company_id, full_name, email, email_status, source) values (%s,'Pat Lee',%s,'valid','mock') returning id", (fu_co, email))
+        return cur.fetchone()[0]
+
+    def fu_thread(contact_id, sent_days_ago):
+        fu_n[0] += 1
+        cur.execute("""insert into public.jobs (source, source_kind, source_job_id, company_id, company_name, title, apply_url, dedupe_hash, route)
+                       values ('t39','api',%s,%s,'Follow Co','Analyst','https://x.example',%s,'outreach') returning id""", (f"f{fu_n[0]}", fu_co, f"t39f{fu_n[0]}"))
+        job = cur.fetchone()[0]
+        cur.execute("insert into public.job_matches (user_id, job_id, score) values (%s,%s,60)", (fu, job))
+        cur.execute("""insert into public.outreach_messages (user_id, job_id, contact_id, subject, body, status, approved_at, sent_at,
+                                                             gmail_thread_id, rfc_message_id)
+                       values (%s,%s,%s,'Analyst role','First email body',%s,now() - make_interval(days => %s),
+                               now() - make_interval(days => %s), %s, %s) returning id""",
+                    (fu, job, contact_id, "sent", sent_days_ago, sent_days_ago, f"th-{fu_n[0]}", f"<root{fu_n[0]}.doorstep@d.test>"))
+        return cur.fetchone()[0]
+
+    def fu_due():
+        cur.execute("select out_root_id, out_step, out_subject, out_body, out_company, out_contact_name, out_candidate_name from public.claim_due_followups('{4,8}', 50)")
+        return {r[0]: r for r in cur.fetchall()}
+
+    def fu_status(mid):
+        cur.execute("select status, error_code from public.outreach_messages where id=%s", (mid,))
+        return cur.fetchone()
+
+    pat = fu_contact("pat@followco.test")
+    root = fu_thread(pat, 5)
+    young = fu_thread(pat, 2)
+    as_role("service_role")
+    due = fu_due()
+    check("a first email sent 5 days ago is due its first follow-up", root in due and due[root][1] == 1)
+    check("the claim returns what the writer needs",
+          due[root][2:] == ("Analyst role", "First email body", "Follow Co", "Pat Lee", "Fay Up"))
+    check("a first email sent 2 days ago is not due yet", young not in due)
+    cur.execute("select public.create_followup_draft(%s, 1, 'Re: Analyst role', 'Hi Pat, following up. Fay', '{\"version\":1,\"items\":[]}'::jsonb, '{4,8}')", (root,))
+    f1 = cur.fetchone()[0]
+    check("the follow-up is written as a draft", f1 is not None and fu_status(f1) == ("draft", None))
+    cur.execute("select type, parent_message_id, followup_step, contact_id from public.outreach_messages where id=%s", (f1,))
+    check("the follow-up belongs to the thread", cur.fetchone() == ("followup", root, 1, pat))
+    cur.execute("select count(*) from public.notifications where user_id=%s and type='followup_ready' and title='Follow-up ready' and link=%s", (fu, f"/outreach/{f1}"))
+    check("the user is told a follow-up is ready", cur.fetchone()[0] == 1)
+    cur.execute("select public.create_followup_draft(%s, 1, 'Re: Analyst role', 'Again', '{}'::jsonb, '{4,8}')", (root,))
+    check("the same follow-up is not written twice", cur.fetchone()[0] is None)
+    check("an open follow-up stops the next one", root not in fu_due())
+    check("a bad subject is refused",
+          expect_error("select public.create_followup_draft(%s, 1, 'Re: a\nBcc: x', 'b', '{}'::jsonb, '{4,8}')", (root,)))
+
+    as_role("postgres")
+    check("a follow-up needs a first email above it",
+          expect_error("insert into public.outreach_messages (user_id, job_id, contact_id, type, followup_step, subject, body) select user_id, job_id, contact_id, 'followup', 1, 's', 'b' from public.outreach_messages where id=%s", (root,)))
+    check("there is no third follow-up",
+          expect_error("update public.outreach_messages set followup_step = 3 where id=%s", (f1,)))
+
+    # Approve and send the follow-up: threaded, counted for the day but not for the month.
+    as_role("service_role")
+    cur.execute("select public.approve_outreach(%s,%s,25,0,9)", (fu, f1))
+    cur.execute("update public.outreach_messages set scheduled_for = now() - interval '1 minute' where id=%s", (f1,))
+    cur.execute("select coalesce(sum(count),0) from public.usage_counters where user_id=%s and metric='outreach_sent'", (fu,))
+    used_before = cur.fetchone()[0]
+    cur.execute("select out_message_id, out_idempotency_key, out_is_followup, out_thread_id, out_in_reply_to, out_references from public.claim_outreach_sends(10,%s::jsonb,15,0,9,15)",
+                ('{"free":{"daily":0,"monthly":0},"pro":{"daily":10,"monthly":60},"max":{"daily":25,"monthly":300}}',))
+    claimed_rows = {r[0]: r for r in cur.fetchall()}
+    check("the approved follow-up is claimed", f1 in claimed_rows)
+    check("the claim gives the Gmail thread and reply headers",
+          claimed_rows[f1][2:] == (True, "th-1", "<root1.doorstep@d.test>", ["<root1.doorstep@d.test>"]))
+    cur.execute("select coalesce(sum(count),0) from public.usage_counters where user_id=%s and metric='outreach_sent'", (fu,))
+    check("a follow-up does not count toward the monthly total", cur.fetchone()[0] == used_before)
+    cur.execute("select public.complete_outreach_send(%s,%s,'g-f1','th-1','<f1.doorstep@d.test>')", (f1, claimed_rows[f1][1]))
+    check("the follow-up send is recorded", cur.fetchone()[0] is True)
+    cur.execute("select status, rfc_message_id, gmail_thread_id from public.outreach_messages where id=%s", (f1,))
+    check("its Message-ID is stored", cur.fetchone() == ("sent", "<f1.doorstep@d.test>", "th-1"))
+    cur.execute("select count(*) from public.notifications where user_id=%s and type='outreach_sent' and title='Follow-up sent'", (fu,))
+    check("the user is told the follow-up was sent", cur.fetchone()[0] == 1)
+    check("a Message-ID is never stored twice",
+          expect_error("update public.outreach_messages set rfc_message_id = '<f1.doorstep@d.test>' where id=%s", (young,)))
+    cur.execute("select public.complete_outreach_send(%s,%s,'g','t')", (young, "k"))
+    check("the 4-argument call of an older send-outreach still works", cur.fetchone()[0] is False)
+
+    # Step 2: 8 days after the first email and at least 4 after the first follow-up.
+    check("the second follow-up is not due right after the first", root not in fu_due())
+    as_role("postgres")
+    cur.execute("update public.outreach_messages set sent_at = now() - interval '9 days' where id=%s", (root,))
+    cur.execute("update public.outreach_messages set sent_at = now() - interval '5 days' where id=%s", (f1,))
+    as_role("service_role")
+    due = fu_due()
+    check("the second follow-up is due later", root in due and due[root][1] == 2)
+    cur.execute("select public.create_followup_draft(%s, 2, 'Re: Analyst role', 'Last note. Fay', '{}'::jsonb, '{4,8}')", (root,))
+    f2 = cur.fetchone()[0]
+    check("the second follow-up is written", f2 is not None)
+    cur.execute("select public.approve_outreach(%s,%s,25,0,9)", (fu, f2))
+
+    # A reply closes the thread: the approved follow-up is cancelled and nothing more is due.
+    check("another user cannot mark this thread", expect_error("select public.mark_outreach_replied(%s,%s)", (fu_other, root)))
+    check("a draft cannot be marked as replied", expect_error("select public.mark_outreach_replied(%s,%s)", (fu, f2)))
+    cur.execute("select public.mark_outreach_replied(%s,%s)", (fu, f1))
+    check("marking a reply on a follow-up cancels the open one", cur.fetchone()[0] == 1 and fu_status(f2) == ("cancelled", "thread_replied"))
+    cur.execute("select replied_at is not null from public.outreach_messages where id in (%s,%s)", (root, f1))
+    check("every sent email of the thread is marked replied", all(r[0] for r in cur.fetchall()))
+    check("a replied thread gets no more follow-ups", root not in fu_due())
+
+    # A follow-up approved before the reply was marked is cancelled at claim time, never sent.
+    as_role("postgres")
+    t2 = fu_thread(pat, 6)
+    cur.execute("insert into public.outreach_messages (user_id, job_id, contact_id, type, parent_message_id, followup_step, subject, body, status, approved_at, scheduled_for) select user_id, job_id, contact_id, 'followup', id, 1, 'Re: x', 'b', 'approved', now(), now() - interval '1 minute' from public.outreach_messages where id=%s returning id", (t2,))
+    t2f = cur.fetchone()[0]
+    cur.execute("update public.outreach_messages set replied_at = now() where id=%s", (t2,))
+    as_role("service_role")
+    cur.execute("select out_message_id from public.claim_outreach_sends(10,%s::jsonb,15,0,9,15)",
+                ('{"pro":{"daily":10,"monthly":60}}',))
+    check("a follow-up in a replied thread is never claimed", t2f not in [r[0] for r in cur.fetchall()])
+    check("it is cancelled as a closed thread", fu_status(t2f) == ("cancelled", "thread_closed"))
+    as_role("postgres")
+    cur.execute("update public.outreach_messages set status='draft', error_code=null, approved_at=null, scheduled_for=null where id=%s", (t2f,))
+    as_role("service_role")
+    check("a follow-up in a closed thread cannot be approved", expect_error("select public.approve_outreach(%s,%s,25,0,9)", (fu, t2f)))
+
+    # A bounce: the address is never emailed again and the company is looked up again.
+    bo = fu_contact("bounce@followco.test")
+    as_role("postgres")
+    cur.execute("update public.contacts set email_status='invalid' where id=%s", (pat,))
+    cur.execute("update public.companies set contact_lookup_status='found' where id=%s", (fu_co,))
+    t3 = fu_thread(bo, 5)
+    as_role("service_role")
+    cur.execute("select public.mark_outreach_bounced(%s,%s)", (fu, t3))
+    cur.execute("select reason, source from public.suppression_list where email='bounce@followco.test'")
+    check("a bounced address goes on the suppression list", cur.fetchone() == ("bounce", "user_marked"))
+    cur.execute("select email_status from public.contacts where id=%s", (bo,))
+    check("the bounced contact is invalid", cur.fetchone()[0] == "invalid")
+    cur.execute("select contact_lookup_status from public.companies where id=%s", (fu_co,))
+    check("a company left without a valid contact is looked up again", cur.fetchone()[0] == "pending")
+    cur.execute("select bounced_at is not null from public.outreach_messages where id=%s", (t3,))
+    check("the thread is marked bounced", cur.fetchone()[0] is True)
+    check("a bounced thread gets no follow-up", t3 not in fu_due())
+
+    # Off in Settings: nothing is due. The user can change only this setting.
+    as_role("postgres")
+    cur.execute("update public.contacts set email_status='valid' where id=%s", (pat,))
+    t4 = fu_thread(pat, 5)
+    as_role("authenticated", fu)
+    check("the user can turn follow-ups off", not expect_error("update public.candidate_profiles set followups_enabled = false where user_id = %s", (fu,)))
+    check("the user cannot write thread columns",
+          expect_error("update public.outreach_messages set replied_at = now() where id = %s", (t4,)))
+    for fn, args in (("claim_due_followups", "'{4,8}', 5"),
+                     ("create_followup_draft", "gen_random_uuid(), 1, 's', 'b', '{}'::jsonb, '{4,8}'"),
+                     ("mark_outreach_replied", "gen_random_uuid(), gen_random_uuid()"),
+                     ("mark_outreach_bounced", "gen_random_uuid(), gen_random_uuid()")):
+        check(f"a user cannot call {fn}", expect_error(f"select public.{fn}({args})"))
+    as_role("service_role")
+    check("follow-ups turned off are never due", t4 not in fu_due())
     as_role("postgres")
 
     # --- T36: Hunter contact fields (migration 0027)

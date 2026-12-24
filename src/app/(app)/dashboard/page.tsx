@@ -118,8 +118,18 @@ export default async function DashboardPage() {
                 { label: "Approved", value: data.outreachCounts.approved, href: "/outreach?status=approved" },
                 { label: "Sent", value: data.outreachCounts.sent, href: "/outreach?status=sent" },
                 { label: "Failed", value: data.outreachCounts.failed, href: "/outreach?status=failed" },
+                { label: "Replied", value: data.replies.replied, href: "/outreach?status=replied" },
               ]}
             />
+            {data.replies.sent > 0 ? (
+              <p className="mt-4 text-body-sm text-fg-muted">
+                <span className="tabular">
+                  {Math.round((data.replies.replied / data.replies.sent) * 100)}%
+                </span>{" "}
+                of your <span className="tabular">{data.replies.sent}</span> first emails got a reply. Counted
+                from the replies you mark; Doorstep cannot read your inbox.
+              </p>
+            ) : null}
             <div className="mt-5 border-t border-line pt-4">
               <RecentList items={data.recentOutreach} base="/outreach/" />
             </div>

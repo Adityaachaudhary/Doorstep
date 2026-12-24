@@ -10,6 +10,12 @@ export interface RawMessageInput {
   body: string; // user-approved text, without the footer
   optOutUrl: string;
   optOutLine?: string;
+  /** Message-ID Doorstep writes for this email ("<id@host>"), so a follow-up can refer to it (T39). */
+  messageId?: string;
+  /** For a follow-up: the Message-ID of the email it answers. */
+  inReplyTo?: string;
+  /** For a follow-up: every earlier Message-ID of the thread, oldest first. */
+  references?: readonly string[];
 }
 
 const CRLF = "\r\n";
@@ -50,6 +56,14 @@ export function buildOptOutFooter(optOutUrl: string, line?: string): string {
   return `${text}${CRLF}${optOutUrl}`;
 }
 
+/** A Message-ID: "<" + id-left "@" + id-right + ">", no spaces or line breaks (RFC 5322 3.6.4). */
+const MESSAGE_ID_RE = /^<[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+>$/;
+
+export function assertMessageId(value: string, name: string): string {
+  if (!MESSAGE_ID_RE.test(value) || value.length > 250) throw new Error(`Invalid ${name} header`);
+  return value;
+}
+
 /** Wrap base64 at 76 characters as MIME requires. */
 function wrapBase64(text: string): string {
   return utf8ToBase64(text).replace(/(.{76})/g, `$1${CRLF}`);
@@ -63,6 +77,11 @@ export function buildRawMessage(input: RawMessageInput): string {
     `From: ${assertSafeHeader(input.from, "From")}`,
     `To: ${assertSafeHeader(input.to, "To")}`,
     `Subject: ${encodeHeader(input.subject)}`,
+    ...(input.messageId ? [`Message-ID: ${assertMessageId(input.messageId, "Message-ID")}`] : []),
+    ...(input.inReplyTo ? [`In-Reply-To: ${assertMessageId(input.inReplyTo, "In-Reply-To")}`] : []),
+    ...(input.references && input.references.length > 0
+      ? [`References: ${input.references.map((r) => assertMessageId(r, "References")).join(" ")}`]
+      : []),
     `List-Unsubscribe: <${assertSafeHeader(input.optOutUrl, "List-Unsubscribe")}>`,
     "MIME-Version: 1.0",
     "Content-Type: text/plain; charset=UTF-8",

@@ -32,6 +32,8 @@ export interface DashboardData {
   recentOutreach: RecentItem[];
   recentApplications: RecentItem[];
   activity: ActivityEvent[];
+  /** First emails sent and how many of them the user marked as replied (T39). Follow-ups are not counted. */
+  replies: { sent: number; replied: number };
   onboarding: OnboardingStatus;
   matchCount: number;
 }
@@ -67,6 +69,8 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
     applicationRows,
     onboarding,
     matches,
+    firstSent,
+    replied,
   ] = await Promise.all([
     Promise.all(OUTREACH_STATUSES.map((s) => countOf("outreach_messages", s))),
     Promise.all(APPLICATION_STATUSES.map((s) => countOf("direct_applications", s))),
@@ -74,7 +78,10 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
     countOf("direct_applications"),
     supabase
       .from("outreach_messages")
-      .select("id,status,created_at,updated_at,approved_at,sent_at,error_code,job:jobs(title,company_name)")
+      .select(
+        "id,status,type,created_at,updated_at,approved_at,sent_at,replied_at,bounced_at,error_code," +
+          "job:jobs(title,company_name)",
+      )
       .order("updated_at", { ascending: false })
       .limit(DASHBOARD.activityRows),
     supabase
@@ -84,10 +91,23 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
       .limit(DASHBOARD.activityRows),
     getOnboardingData(userId),
     supabase.from("job_matches").select("job_id", { count: "exact", head: true }).neq("state", "hidden"),
+    supabase
+      .from("outreach_messages")
+      .select("id", { count: "exact", head: true })
+      .eq("type", "initial")
+      .eq("status", "sent"),
+    supabase
+      .from("outreach_messages")
+      .select("id", { count: "exact", head: true })
+      .eq("type", "initial")
+      .eq("status", "sent")
+      .not("replied_at", "is", null),
   ]);
 
   const outreach = (
-    (outreachRows.data ?? []) as Array<Omit<OutreachActivityRow, "title" | "company"> & { job: JoinedJob }>
+    (outreachRows.data ?? []) as unknown as Array<
+      Omit<OutreachActivityRow, "title" | "company"> & { job: JoinedJob }
+    >
   ).map((r) => ({ ...r, ...titled(r) }));
   const applications = (
     (applicationRows.data ?? []) as Array<
@@ -115,6 +135,7 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
     recentOutreach: recent(outreach),
     recentApplications: recent(applications),
     activity: buildActivity(outreach, applications, DASHBOARD.activityItems),
+    replies: { sent: firstSent.count ?? 0, replied: replied.count ?? 0 },
     onboarding: onboarding.status,
     matchCount: matches.count ?? 0,
   };

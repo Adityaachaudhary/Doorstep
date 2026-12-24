@@ -11,8 +11,11 @@ import { getCurrentUser } from "@/server/services/auth";
 import {
   approveOutreach,
   createOutreachDraft,
+  markOutreachBounced,
+  markOutreachReplied,
   retryOutreach,
   saveOutreachDraft,
+  setFollowupsEnabled,
   skipOutreach,
   unapproveOutreach,
 } from "@/server/services/outreach";
@@ -97,4 +100,37 @@ export async function skipOutreachAction(id: unknown): Promise<ActionResult<null
     revalidatePath(`/outreach/${messageId}`);
     return null;
   });
+}
+
+/** The user marks that the recipient replied: follow-ups in the thread are cancelled (T39). */
+export async function markOutreachRepliedAction(id: unknown): Promise<ActionResult<null>> {
+  return run("outreach.mark_replied_error", id, async (userId, messageId) => {
+    await markOutreachReplied(userId, messageId);
+    revalidatePath(`/outreach/${messageId}`);
+    return null;
+  });
+}
+
+/** The user marks that the email bounced: the address is never emailed again (T39). */
+export async function markOutreachBouncedAction(id: unknown): Promise<ActionResult<null>> {
+  return run("outreach.mark_bounced_error", id, async (userId, messageId) => {
+    await markOutreachBounced(userId, messageId);
+    revalidatePath(`/outreach/${messageId}`);
+    return null;
+  });
+}
+
+/** Settings: turn follow-up drafts on or off (T39). */
+export async function setFollowupsEnabledAction(enabled: unknown): Promise<ActionResult<null>> {
+  if (typeof enabled !== "boolean") return fail("VALIDATION", "Choose on or off.");
+  try {
+    if (!isSupabaseConfigured()) return fail("FEATURE_DISABLED", "Supabase is not configured yet.");
+    const user = await getCurrentUser();
+    if (!user) return fail("UNAUTHENTICATED", "Sign in to continue.");
+    await setFollowupsEnabled(user.id, enabled);
+    revalidatePath("/settings");
+    return ok(null);
+  } catch (error) {
+    return toFailure(error, (e) => logger.error("outreach.followups_setting_error", { e: e as Error }));
+  }
 }
